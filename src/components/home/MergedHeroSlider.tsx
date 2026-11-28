@@ -145,7 +145,7 @@ export default function MergedHeroSlider({ config }: MergedHeroSliderProps) {
 
   return (
     <section
-      className="relative w-full h-screen min-h-[640px] max-h-[960px] bg-stone-950 text-white overflow-hidden select-none"
+      className="relative w-full h-[100dvh] min-h-[600px] max-h-[960px] bg-stone-950 text-white overflow-hidden select-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       aria-label="Hero Fahrrad Franke"
@@ -178,39 +178,39 @@ export default function MergedHeroSlider({ config }: MergedHeroSliderProps) {
         );
       })}
 
-      {/* Main Content Container (Fused with Header above) */}
-      <div className="relative z-20 max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex flex-col justify-between pt-28 sm:pt-36 lg:pt-40 pb-6 sm:pb-8">
-        {/* Center / Left: Slide Typography & CTAs */}
-        <div className="max-w-2xl lg:max-w-3xl my-auto">
+      {/* Main Content Container (Fused with Header above, guaranteed responsive layout) */}
+      <div className="relative z-20 max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex flex-col justify-between pt-20 sm:pt-24 lg:pt-28 pb-4 sm:pb-6">
+        {/* Center / Left: Slide Typography & CTAs (flex-1 with min-h-0 prevents vertical blowout) */}
+        <div className="max-w-3xl lg:max-w-4xl flex-1 flex flex-col justify-center min-h-0 py-2 sm:py-3">
           {/* Eyebrow / Tag */}
-          <div className="inline-flex items-center gap-2 mb-2.5 sm:mb-3.5">
+          <div className="inline-flex items-center gap-2 mb-2 sm:mb-2.5">
             <span className="text-[#F59E0B] font-bold tracking-[0.22em] text-xs sm:text-sm uppercase drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
               {activeSlide.eyebrow}
             </span>
           </div>
 
-          {/* Giant Impact Headline */}
-          <h1 className="font-black italic tracking-tight uppercase leading-[0.95] text-4xl sm:text-6xl md:text-7xl lg:text-[76px] drop-shadow-[0_4px_22px_rgba(0,0,0,0.95)]">
-            <span className="block text-white transition-all duration-700 transform">
+          {/* Impact Headline (Resized to fit long German words like GESCHWINDIGKEIT without breaking) */}
+          <h1 className="font-black italic tracking-tight uppercase leading-[0.98] text-3xl sm:text-5xl md:text-5xl lg:text-6xl xl:text-[64px] drop-shadow-[0_4px_22px_rgba(0,0,0,0.95)]">
+            <span className="block text-white transition-all duration-700 transform break-normal hyphens-none">
               {activeSlide.titleWhite}
             </span>
-            <span className="block text-[#F59E0B] transition-all duration-700 transform">
+            <span className="block text-[#F59E0B] transition-all duration-700 transform break-normal hyphens-none">
               {activeSlide.titleGold}
             </span>
           </h1>
 
           {/* Subtitle / Description */}
-          <p className="mt-3.5 sm:mt-5 text-stone-100 text-xs sm:text-base md:text-lg max-w-xl font-normal leading-relaxed drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
+          <p className="mt-2.5 sm:mt-3.5 text-stone-100 text-xs sm:text-sm md:text-base max-w-xl font-normal leading-relaxed drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
             {activeSlide.description}
           </p>
 
           {/* CTAs */}
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-5 sm:mt-7">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-4 sm:mt-5">
             {/* Primary Solid Gold Pill Button */}
             {activeSlide.primaryCtaText && (
               <Link
                 href={activeSlide.primaryCtaLink}
-                className="inline-flex items-center gap-2.5 px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-[#F59E0B] hover:bg-[#d97706] text-stone-950 font-black text-xs sm:text-sm tracking-wider uppercase transition-all duration-300 shadow-xl shadow-amber-500/25 hover:scale-105 active:scale-95 group"
+                className="inline-flex items-center gap-2.5 px-5 sm:px-7 py-2.5 sm:py-3 rounded-full bg-[#F59E0B] hover:bg-[#d97706] text-stone-950 font-black text-xs sm:text-sm tracking-wider uppercase transition-all duration-300 shadow-xl shadow-amber-500/25 hover:scale-105 active:scale-95 group"
               >
                 <span>{activeSlide.primaryCtaText}</span>
                 <span className="group-hover:translate-x-1 transition-transform">→</span>
@@ -221,7 +221,7 @@ export default function MergedHeroSlider({ config }: MergedHeroSliderProps) {
             {activeSlide.secondaryCtaText && (
               <Link
                 href={activeSlide.secondaryCtaLink}
-                className="inline-flex items-center justify-center px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-black/40 hover:bg-black/60 text-white border border-white/60 hover:border-white font-bold text-xs sm:text-sm tracking-wider uppercase backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 shadow-lg shadow-black/40"
+                className="inline-flex items-center justify-center px-5 sm:px-7 py-2.5 sm:py-3 rounded-full bg-black/40 hover:bg-black/60 text-white border border-white/60 hover:border-white font-bold text-xs sm:text-sm tracking-wider uppercase backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 shadow-lg shadow-black/40"
               >
                 <span>{activeSlide.secondaryCtaText}</span>
               </Link>
@@ -230,7 +230,7 @@ export default function MergedHeroSlider({ config }: MergedHeroSliderProps) {
         </div>
 
         {/* Bottom Bar: Left Tags & Right Slider Pagination (Guaranteed Always Visible across all slides) */}
-        <div className="shrink-0 w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-white/20">
+        <div className="shrink-0 w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-3 border-t border-white/20 mt-auto">
           {/* Bottom Left: Tagline in High-Contrast Frosted Badge */}
           <div className="inline-flex items-center">
             <span className="px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white font-bold tracking-[0.22em] text-[10px] sm:text-xs uppercase shadow-xl drop-shadow-md">
