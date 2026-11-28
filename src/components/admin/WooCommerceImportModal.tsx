@@ -41,12 +41,12 @@ export default function WooCommerceImportModal() {
   // Mode
   const [importMode, setImportMode] = useState<ImportMode>('ALL');
 
-  // Additional Data To Import
-  const [includeShipping, setIncludeShipping] = useState(true);
-  const [includeOrders, setIncludeOrders] = useState(true);
-  const [includePages, setIncludePages] = useState(true);
-  const [includeArticles, setIncludeArticles] = useState(true);
-  const [includeMedia, setIncludeMedia] = useState(true);
+  // Additional Data To Import (optional, unchecked by default to prioritize product import)
+  const [includeShipping, setIncludeShipping] = useState(false);
+  const [includeOrders, setIncludeOrders] = useState(false);
+  const [includePages, setIncludePages] = useState(false);
+  const [includeArticles, setIncludeArticles] = useState(false);
+  const [includeMedia, setIncludeMedia] = useState(false);
 
   // Additional Imported Stats for Summary
   const [shippingSummary, setShippingSummary] = useState<{ zones: number; methods: number } | null>(null);
@@ -63,6 +63,7 @@ export default function WooCommerceImportModal() {
   const [availableProducts, setAvailableProducts] = useState<Array<{ id: number; name: string; price: string; image: string | null; categories: string[]; alreadyImported: boolean }>>([]);
   const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
   const [productSearch, setProductSearch] = useState('');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<number | undefined>(undefined);
   const [productPage, setProductPage] = useState(1);
   const [totalRemoteProducts, setTotalRemoteProducts] = useState(0);
   const [totalRemotePages, setTotalRemotePages] = useState(0);
@@ -158,11 +159,12 @@ export default function WooCommerceImportModal() {
   };
 
   // Search or paginate individual products
-  const handleSearchProducts = async (page: number = 1) => {
+  const handleSearchProducts = async (page: number = 1, categoryId?: number) => {
     if (!credentialsVerified) return;
     setFetchingRemote(true);
     try {
-      const prodRes = await fetchWooCommerceProductsList(url, consumerKey, consumerSecret, productSearch, page);
+      const catToFilter = categoryId !== undefined ? categoryId : selectedCategoryFilter;
+      const prodRes = await fetchWooCommerceProductsList(url, consumerKey, consumerSecret, productSearch, page, catToFilter);
       if (prodRes.success && prodRes.products) {
         setAvailableProducts(prodRes.products);
         setTotalRemoteProducts(prodRes.total || 0);
@@ -191,12 +193,12 @@ export default function WooCommerceImportModal() {
   };
 
   const handleSelectAllVisibleProducts = () => {
-    const unimportedIds = availableProducts.filter(p => !p.alreadyImported).map(p => p.id);
-    const allSelected = unimportedIds.every(id => selectedProductIds.includes(id));
+    const visibleIds = availableProducts.map(p => p.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every(id => selectedProductIds.includes(id));
     if (allSelected) {
-      setSelectedProductIds(prev => prev.filter(id => !unimportedIds.includes(id)));
+      setSelectedProductIds(prev => prev.filter(id => !visibleIds.includes(id)));
     } else {
-      setSelectedProductIds(prev => Array.from(new Set([...prev, ...unimportedIds])));
+      setSelectedProductIds(prev => Array.from(new Set([...prev, ...visibleIds])));
     }
   };
 
@@ -237,79 +239,7 @@ export default function WooCommerceImportModal() {
     }
 
     try {
-      // 0. Synchroniser les catégories : si mode 'CATEGORIES', synchroniser uniquement les catégories sélectionnées
-      setImportingCategories(true);
-      const catIdsToSync = importMode === 'CATEGORIES' ? selectedCategoryIds : undefined;
-      const catRes = await importWooCommerceCategories(url, consumerKey, consumerSecret, catIdsToSync);
-      setImportingCategories(false);
-
-      if (!catRes.success) {
-        setResultMessage({ type: 'error', text: t('import_error') + ': ' + catRes.message });
-        setLoading(false);
-        return;
-      }
-
-      // 0.1 Importer les zones et options de livraison
-      if (includeShipping) {
-        try {
-          const shipRes = await importWooCommerceShipping(url, consumerKey, consumerSecret);
-          if (shipRes.success) {
-            setShippingSummary({ zones: shipRes.zonesCount || 0, methods: shipRes.methodsCount || 0 });
-          }
-        } catch (shipErr) {
-          console.error('Erreur import livraison:', shipErr);
-        }
-      }
-
-      // 0.2 Importer les commandes
-      if (includeOrders) {
-        try {
-          const ordRes = await importWooCommerceOrders(url, consumerKey, consumerSecret);
-          if (ordRes.success) {
-            setOrdersImportedCount(ordRes.count || 0);
-          }
-        } catch (ordErr) {
-          console.error('Erreur import commandes:', ordErr);
-        }
-      }
-
-      // 0.3 Importer les pages institutionnelles
-      if (includePages) {
-        try {
-          const pgsRes = await importWordPressPages(url, consumerKey, consumerSecret);
-          if (pgsRes.success) {
-            setPagesImportedCount(pgsRes.count || 0);
-          }
-        } catch (pgsErr) {
-          console.error('Erreur import pages:', pgsErr);
-        }
-      }
-
-      // 0.4 Importer les articles de blog
-      if (includeArticles) {
-        try {
-          const artRes = await importWordPressArticles(url, consumerKey, consumerSecret);
-          if (artRes.success) {
-            setArticlesImportedCount(artRes.count || 0);
-          }
-        } catch (artErr) {
-          console.error('Erreur import articles:', artErr);
-        }
-      }
-
-      // 0.5 Importer la médiathèque (médias avec leurs titres)
-      if (includeMedia) {
-        try {
-          const medRes = await importWordPressMedia(url, consumerKey, consumerSecret);
-          if (medRes.success) {
-            setMediaImportedCount(medRes.count || 0);
-          }
-        } catch (medErr) {
-          console.error('Erreur import médias:', medErr);
-        }
-      }
-
-      // Case A: Import Individual Products
+      // Case A: Import Individual Products directly (fast, no heavy background jobs)
       if (importMode === 'INDIVIDUAL') {
         if (selectedProductIds.length === 0) {
           setResultMessage({ type: 'error', text: 'Veuillez sélectionner au moins un produit à importer.' });
@@ -352,14 +282,94 @@ export default function WooCommerceImportModal() {
         return;
       }
 
-      // Case B: Import By Category or ALL
-      const catFilter = importMode === 'CATEGORIES' ? selectedCategoryIds : undefined;
-      if (importMode === 'CATEGORIES' && selectedCategoryIds.length === 0) {
-        setResultMessage({ type: 'error', text: 'Veuillez sélectionner au moins une catégorie.' });
-        setLoading(false);
-        return;
+      // Case B: Import By Category
+      if (importMode === 'CATEGORIES') {
+        if (selectedCategoryIds.length === 0) {
+          setResultMessage({ type: 'error', text: 'Veuillez sélectionner au moins une catégorie.' });
+          setLoading(false);
+          return;
+        }
+
+        // Synchroniser uniquement les catégories sélectionnées
+        setImportingCategories(true);
+        const catRes = await importWooCommerceCategories(url, consumerKey, consumerSecret, selectedCategoryIds);
+        setImportingCategories(false);
+
+        if (!catRes.success) {
+          console.warn('Categories sync notice:', catRes.message);
+        }
       }
 
+      // Case C: Import ALL
+      if (importMode === 'ALL') {
+        // Synchroniser toutes les catégories
+        setImportingCategories(true);
+        const catRes = await importWooCommerceCategories(url, consumerKey, consumerSecret);
+        setImportingCategories(false);
+
+        if (!catRes.success) {
+          console.warn('Categories sync notice:', catRes.message);
+        }
+
+        // Additional data optionally in ALL mode
+        if (includeShipping) {
+          try {
+            const shipRes = await importWooCommerceShipping(url, consumerKey, consumerSecret);
+            if (shipRes.success) {
+              setShippingSummary({ zones: shipRes.zonesCount || 0, methods: shipRes.methodsCount || 0 });
+            }
+          } catch (shipErr) {
+            console.error('Erreur import livraison:', shipErr);
+          }
+        }
+
+        if (includeOrders) {
+          try {
+            const ordRes = await importWooCommerceOrders(url, consumerKey, consumerSecret);
+            if (ordRes.success) {
+              setOrdersImportedCount(ordRes.count || 0);
+            }
+          } catch (ordErr) {
+            console.error('Erreur import commandes:', ordErr);
+          }
+        }
+
+        if (includePages) {
+          try {
+            const pgsRes = await importWordPressPages(url, consumerKey, consumerSecret);
+            if (pgsRes.success) {
+              setPagesImportedCount(pgsRes.count || 0);
+            }
+          } catch (pgsErr) {
+            console.error('Erreur import pages:', pgsErr);
+          }
+        }
+
+        if (includeArticles) {
+          try {
+            const artRes = await importWordPressArticles(url, consumerKey, consumerSecret);
+            if (artRes.success) {
+              setArticlesImportedCount(artRes.count || 0);
+            }
+          } catch (artErr) {
+            console.error('Erreur import articles:', artErr);
+          }
+        }
+
+        if (includeMedia) {
+          try {
+            const medRes = await importWordPressMedia(url, consumerKey, consumerSecret);
+            if (medRes.success) {
+              setMediaImportedCount(medRes.count || 0);
+            }
+          } catch (medErr) {
+            console.error('Erreur import médias:', medErr);
+          }
+        }
+      }
+
+      // Common for CATEGORIES and ALL: Count & Batch Import
+      const catFilter = importMode === 'CATEGORIES' ? selectedCategoryIds : undefined;
       const countRes = await countWooCommerceProducts(url, consumerKey, consumerSecret, catFilter);
       if (!countRes.success || countRes.total === undefined) {
         setResultMessage({ type: 'error', text: t('import_error') + ': ' + countRes.message });
@@ -612,7 +622,7 @@ export default function WooCommerceImportModal() {
               )}
 
               {/* Additional Data Options (Shipping, Orders, Pages, Articles) */}
-              {credentialsVerified && !loading && importMode !== 'SEO_SYNC' && (
+              {credentialsVerified && !loading && importMode === 'ALL' && (
                 <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-stone-800">
@@ -750,18 +760,36 @@ export default function WooCommerceImportModal() {
               {/* Mode B: Individual Products List */}
               {credentialsVerified && importMode === 'INDIVIDUAL' && !loading && (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="relative flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="relative flex-1 min-w-[160px]">
                       <input 
                         type="text"
                         placeholder="Rechercher un produit distant..."
                         value={productSearch}
                         onChange={(e) => setProductSearch(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleSearchProducts(1))}
-                        className="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-300 rounded-lg"
+                        className="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-300 rounded-lg bg-white"
                       />
                       <svg className="w-4 h-4 text-gray-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                     </div>
+
+                    {availableCategories.length > 0 && (
+                      <select
+                        value={selectedCategoryFilter ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value ? parseInt(e.target.value, 10) : undefined;
+                          setSelectedCategoryFilter(val);
+                          handleSearchProducts(1, val);
+                        }}
+                        className="px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg bg-white text-gray-700"
+                      >
+                        <option value="">Toutes les catégories</option>
+                        {availableCategories.map(c => (
+                          <option key={c.id} value={c.id}>{c.name} ({c.count})</option>
+                        ))}
+                      </select>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => handleSearchProducts(1)}
@@ -794,8 +822,7 @@ export default function WooCommerceImportModal() {
                               type="checkbox"
                               checked={selectedProductIds.includes(prod.id)}
                               onChange={() => toggleProduct(prod.id)}
-                              disabled={prod.alreadyImported}
-                              className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4 disabled:opacity-40"
+                              className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
                             />
                             {prod.image ? (
                               <Image 
@@ -812,11 +839,6 @@ export default function WooCommerceImportModal() {
                             )}
                             <div className="min-w-0">
                               <p className="text-xs font-semibold text-gray-900 truncate">
-                                {prod.alreadyImported && (
-                                  <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 mr-1.5">
-                                    Already exist
-                                  </span>
-                                )}
                                 {prod.name}
                               </p>
                               <p className="text-[10px] text-gray-500">
@@ -825,17 +847,17 @@ export default function WooCommerceImportModal() {
                             </div>
                           </div>
 
-                          <div className="shrink-0">
-                            {prod.alreadyImported ? (
-                              <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                <span>⚠️</span>
-                                <span>Already exist</span>
+                          <div className="shrink-0 flex items-center gap-1.5">
+                            {prod.alreadyImported && (
+                              <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                ✓ Présent
                               </span>
-                            ) : selectedProductIds.includes(prod.id) ? (
+                            )}
+                            {selectedProductIds.includes(prod.id) && (
                               <span className="text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">
-                                Sélectionné
+                                {prod.alreadyImported ? 'À actualiser' : 'Sélectionné'}
                               </span>
-                            ) : null}
+                            )}
                           </div>
                         </div>
                       ))

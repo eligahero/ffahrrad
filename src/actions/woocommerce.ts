@@ -334,7 +334,7 @@ export async function fetchWooCommerceCategoriesList(url: string, consumerKey: s
     let page = 1;
     let hasMore = true;
 
-    while (hasMore && page <= 10) {
+    while (hasMore && page <= 20) {
       const response = await fetch(`${apiUrl}?per_page=100&page=${page}&hide_empty=false`, {
         headers: {
           'Authorization': 'Basic ' + Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64'),
@@ -343,24 +343,39 @@ export async function fetchWooCommerceCategoriesList(url: string, consumerKey: s
         cache: 'no-store'
       });
 
+      if (response.status === 400) {
+        hasMore = false;
+        break;
+      }
+
       if (!response.ok) {
         throw new Error(`Erreur API WooCommerce: ${response.status} ${response.statusText}`);
       }
 
+      const totalPagesHeader = response.headers.get('x-wp-totalpages');
+      const totalPages = totalPagesHeader ? parseInt(totalPagesHeader, 10) : 1;
+
       const cats = await response.json();
       if (!Array.isArray(cats) || cats.length === 0) {
         hasMore = false;
-      } else {
-        cats.forEach((c: any) => {
-          allCategories.push({
-            id: c.id,
-            name: unescapeHtml(c.name),
-            count: c.count || 0,
-            slug: c.slug
-          });
-        });
-        page++;
+        break;
       }
+
+      cats.forEach((c: any) => {
+        allCategories.push({
+          id: c.id,
+          name: unescapeHtml(c.name),
+          count: c.count || 0,
+          slug: c.slug
+        });
+      });
+
+      if (page >= totalPages || cats.length < 100) {
+        hasMore = false;
+        break;
+      }
+
+      page++;
     }
 
     return { success: true, categories: allCategories };
@@ -401,6 +416,10 @@ export async function fetchWooCommerceProductsList(
       cache: 'no-store'
     });
 
+    if (response.status === 400) {
+      return { success: true, count: 0, successCount: 0, alreadyExistsCount: 0, failedCount: 0, results: [] };
+    }
+
     if (!response.ok) {
       throw new Error(`Erreur API WooCommerce: ${response.status} ${response.statusText}`);
     }
@@ -419,7 +438,10 @@ export async function fetchWooCommerceProductsList(
     const allTitlesToCheck = Array.from(new Set([...rawTitles, ...decodedTitles]));
 
     const existing = await prisma.product.findMany({
-      where: { title: { in: allTitlesToCheck } },
+      where: {
+        title: { in: allTitlesToCheck },
+        isDeleted: false
+      },
       select: { title: true }
     });
     const existingTitles = new Set(existing.map(e => e.title));
@@ -471,6 +493,11 @@ export async function importWooCommerceCategories(
         cache: 'no-store'
       });
 
+      if (response.status === 400) {
+        hasMore = false;
+        break;
+      }
+
       if (!response.ok) {
         throw new Error(`Erreur API WooCommerce (Catégories): ${response.status} ${response.statusText}`);
       }
@@ -483,23 +510,32 @@ export async function importWooCommerceCategories(
         throw new Error(t('woo_import_cat_html_error') + ` (Content-Type: ${contentType})`);
       }
 
+      const totalPagesHeader = response.headers.get('x-wp-totalpages');
+      const totalPages = totalPagesHeader ? parseInt(totalPagesHeader, 10) : 1;
+
       const cats = await response.json();
-      if (cats.length === 0) {
+      if (!Array.isArray(cats) || cats.length === 0) {
         hasMore = false;
-      } else {
-        allCategories = [...allCategories, ...cats];
-        page++;
+        break;
       }
+
+      allCategories = [...allCategories, ...cats];
+
+      if (page >= totalPages || cats.length < 100) {
+        hasMore = false;
+        break;
+      }
+
+      page++;
     }
 
     if (allCategories.length === 0) return { success: true, count: 0 };
 
-    // If specific categoryIds were requested, filter down to only those categories and their ancestor hierarchy
+    // If specific categoryIds were requested, filter down to only those categories, their ancestor hierarchy AND their children
     let categoriesToImport = allCategories;
     if (categoryIds && categoryIds.length > 0) {
-      const selectedIdSet = new Set<number>(categoryIds);
       const catById = new Map<number, any>(allCategories.map(c => [c.id, c]));
-      const neededIds = new Set<number>();
+      const neededIds = new Set<number>(categoryIds);
 
       // Traverse each selected category and include all its parents
       for (const id of categoryIds) {
@@ -510,6 +546,18 @@ export async function importWooCommerceCategories(
             curr = catById.get(curr.parent);
           } else {
             break;
+          }
+        }
+      }
+
+      // Also include all children whose parent is in neededIds
+      let addedAny = true;
+      while (addedAny) {
+        addedAny = false;
+        for (const c of allCategories) {
+          if (!neededIds.has(c.id) && c.parent && neededIds.has(c.parent)) {
+            neededIds.add(c.id);
+            addedAny = true;
           }
         }
       }
@@ -590,17 +638,22 @@ export async function countWooCommerceProducts(
       cache: 'no-store'
     });
 
+    if (response.status === 400) {
+      return { success: true, count: 0, successCount: 0, alreadyExistsCount: 0, failedCount: 0, results: [] };
+    }
+
     if (!response.ok) {
       throw new Error(`Erreur API WooCommerce: ${response.status} ${response.statusText}`);
     }
 
     const totalStr = response.headers.get('x-wp-total');
-    if (!totalStr) {
-      return { success: false, message: "Impossible de déterminer le nombre total de produits (header x-wp-total manquant)." };
+    if (totalStr !== null && totalStr !== undefined) {
+      const parsedTotal = parseInt(totalStr, 10);
+      return { success: true, total: isNaN(parsedTotal) ? 0 : parsedTotal };
     }
 
-    const total = parseInt(totalStr, 10);
-    return { success: true, total };
+    const prods = await response.json().catch(() => []);
+    return { success: true, total: Array.isArray(prods) ? prods.length : 0 };
   } catch (error: any) {
     console.error('Error counting WooCommerce products:', error);
     return { success: false, message: error.message || 'Une erreur inattendue est survenue.' };
@@ -644,41 +697,13 @@ async function processAndSaveWcProducts(
             { slug: baseSlug }
           ]
         },
-        select: { id: true, title: true }
+        select: { id: true, title: true, isDeleted: true }
       });
-
-      if (existingProduct) {
-        // Synchronize SEO & GTIN metadata on existing product
-        if (seo.metaTitle || seo.metaDescription || seo.gtin) {
-          await prisma.product.update({
-            where: { id: existingProduct.id },
-            data: {
-              ...(seo.metaTitle ? { metaTitle: seo.metaTitle } : {}),
-              ...(seo.metaDescription ? { metaDescription: seo.metaDescription } : {}),
-              ...(seo.gtin ? { gtin: seo.gtin } : {}),
-            }
-          });
-        }
-
-        items.push({
-          id: wcProduct.id,
-          name: decodedTitle,
-          status: 'ALREADY_EXISTS',
-          image: imgUrl,
-          price: priceVal
-        });
-        alreadyExistsCount++;
-        continue; // Skip creating duplicate product
-      }
 
       // 2. Process Categories
       const categoryIds: string[] = [];
       if (wcProduct.categories && Array.isArray(wcProduct.categories)) {
         for (const wcCat of wcProduct.categories) {
-          if (allowedSet && !allowedSet.has(wcCat.id)) {
-            continue;
-          }
-
           const category = await findOrCreateCategory(wcCat.name, wcCat.slug);
           categoryIds.push(category.id);
         }
@@ -751,7 +776,10 @@ async function processAndSaveWcProducts(
         });
       }
 
-      const uniqueSlug = await generateUniqueSlug(baseSlug);
+      const finalImages = cloudinaryImageUrls.length > 0
+        ? cloudinaryImageUrls
+        : (wcProduct.images && Array.isArray(wcProduct.images) ? wcProduct.images.map((img: any) => img.src).filter(Boolean) : []);
+
       const price = parseFloat(wcProduct.price || wcProduct.regular_price || '0');
       const compareAtPrice = parseFloat(wcProduct.regular_price || '0');
 
@@ -801,7 +829,7 @@ async function processAndSaveWcProducts(
                   });
                 }
 
-                let varImage = undefined;
+                let varImage = wcVar.image?.src || undefined;
                 if (wcVar.image && wcVar.image.src) {
                   try {
                     const secureUrl = await uploadImageFromUrlToCloudinary(wcVar.image.src);
@@ -849,6 +877,43 @@ async function processAndSaveWcProducts(
         }
       }
 
+      if (existingProduct) {
+        // If product already exists: restore it if soft-deleted, and update its details
+        await prisma.product.update({
+          where: { id: existingProduct.id },
+          data: {
+            isDeleted: false,
+            deletedAt: null,
+            price: price,
+            compareAtPrice: (compareAtPrice > price) ? compareAtPrice : null,
+            ...(stock !== null ? { stock: stock } : {}),
+            ...(finalImages.length > 0 ? { images: finalImages } : {}),
+            ...(seo.metaTitle ? { metaTitle: seo.metaTitle } : {}),
+            ...(seo.metaDescription ? { metaDescription: seo.metaDescription } : {}),
+            ...(seo.gtin ? { gtin: seo.gtin } : {}),
+            ...(parsedAttributes.length > 0 ? { attributes: parsedAttributes } : {}),
+            ...(parsedVariations.length > 0 ? { variations: parsedVariations } : {}),
+            ...(categoryIds.length > 0 ? {
+              categories: {
+                connect: categoryIds.map(id => ({ id }))
+              }
+            } : {}),
+          }
+        });
+
+        items.push({
+          id: wcProduct.id,
+          name: decodedTitle,
+          status: 'SUCCESS',
+          image: finalImages[0] || imgUrl,
+          price: priceVal
+        });
+        importedCount++;
+        continue;
+      }
+
+      const uniqueSlug = await generateUniqueSlug(baseSlug);
+
       // 8. Create Product in Prisma
       const createdProduct = await prisma.product.create({
         data: {
@@ -858,7 +923,7 @@ async function processAndSaveWcProducts(
           shortDescription: wcProduct.short_description || '',
           price: price,
           compareAtPrice: (compareAtPrice > price) ? compareAtPrice : null,
-          images: cloudinaryImageUrls,
+          images: finalImages,
           stock: stock,
           type: wcProduct.type === 'variable' ? 'VARIABLE' : 'SIMPLE',
           metaTitle: seo.metaTitle,
@@ -972,6 +1037,10 @@ export async function importWooCommerceProductsBatch(
       },
       cache: 'no-store'
     });
+
+    if (response.status === 400) {
+      return { success: true, count: 0, successCount: 0, alreadyExistsCount: 0, failedCount: 0, results: [] };
+    }
 
     if (!response.ok) {
       throw new Error(`Erreur API WooCommerce: ${response.status} ${response.statusText}`);
@@ -1120,9 +1189,17 @@ export async function importWooCommerceOrders(
         cache: 'no-store'
       });
 
+      if (response.status === 400) {
+        hasMore = false;
+        break;
+      }
+
       if (!response.ok) {
         throw new Error(`Erreur API WooCommerce Orders: ${response.status} ${response.statusText}`);
       }
+
+      const totalPagesHeader = response.headers.get('x-wp-totalpages');
+      const totalPages = totalPagesHeader ? parseInt(totalPagesHeader, 10) : 1;
 
       const orders = await response.json();
       if (!Array.isArray(orders) || orders.length === 0) {
@@ -1254,6 +1331,11 @@ export async function importWooCommerceOrders(
         totalImported++;
       }
 
+      if (page >= totalPages || orders.length < 50) {
+        hasMore = false;
+        break;
+      }
+
       page++;
     }
 
@@ -1282,7 +1364,7 @@ export async function importWordPressPages(
     let page = 1;
     let hasMore = true;
 
-    while (hasMore && page <= 10) {
+    while (hasMore && page <= 20) {
       const response = await fetch(`${apiUrl}&per_page=100&page=${page}`, {
         headers: {
           'Authorization': 'Basic ' + Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64'),
@@ -1291,9 +1373,17 @@ export async function importWordPressPages(
         cache: 'no-store'
       });
 
+      if (response.status === 400) {
+        hasMore = false;
+        break;
+      }
+
       if (!response.ok) {
         throw new Error(`Erreur API WordPress Pages: ${response.status} ${response.statusText}`);
       }
+
+      const totalPagesHeader = response.headers.get('x-wp-totalpages');
+      const totalPages = totalPagesHeader ? parseInt(totalPagesHeader, 10) : 1;
 
       const pages = await response.json();
       if (!Array.isArray(pages) || pages.length === 0) {
@@ -1378,6 +1468,12 @@ export async function importWordPressPages(
         });
         totalImported++;
       }
+
+      if (page >= totalPages || pages.length < 100) {
+        hasMore = false;
+        break;
+      }
+
       page++;
     }
 
@@ -1406,7 +1502,7 @@ export async function importWordPressArticles(
     let page = 1;
     let hasMore = true;
 
-    while (hasMore && page <= 10) {
+    while (hasMore && page <= 20) {
       const response = await fetch(`${apiUrl}&per_page=100&page=${page}`, {
         headers: {
           'Authorization': 'Basic ' + Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64'),
@@ -1415,9 +1511,17 @@ export async function importWordPressArticles(
         cache: 'no-store'
       });
 
+      if (response.status === 400) {
+        hasMore = false;
+        break;
+      }
+
       if (!response.ok) {
         throw new Error(`Erreur API WordPress Posts: ${response.status} ${response.statusText}`);
       }
+
+      const totalPagesHeader = response.headers.get('x-wp-totalpages');
+      const totalPages = totalPagesHeader ? parseInt(totalPagesHeader, 10) : 1;
 
       const posts = await response.json();
       if (!Array.isArray(posts) || posts.length === 0) {
@@ -1538,6 +1642,12 @@ export async function importWordPressArticles(
         });
         totalImported++;
       }
+
+      if (page >= totalPages || posts.length < 100) {
+        hasMore = false;
+        break;
+      }
+
       page++;
     }
 
@@ -1576,13 +1686,17 @@ export async function importWordPressMedia(
         cache: 'no-store'
       });
 
+      if (response.status === 400 || response.status === 401 || response.status === 403 || response.status === 404) {
+        hasMore = false;
+        break;
+      }
+
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403 || response.status === 404) {
-          console.warn(`[WordPress Media] Endpoint returned ${response.status}`);
-          break;
-        }
         throw new Error(`Erreur API WordPress Media: ${response.status} ${response.statusText}`);
       }
+
+      const totalPagesHeader = response.headers.get('x-wp-totalpages');
+      const totalPages = totalPagesHeader ? parseInt(totalPagesHeader, 10) : 1;
 
       const mediaItems = await response.json();
       if (!Array.isArray(mediaItems) || mediaItems.length === 0) {
@@ -1640,6 +1754,11 @@ export async function importWordPressMedia(
         });
 
         totalImported++;
+      }
+
+      if (page >= totalPages || mediaItems.length < 100) {
+        hasMore = false;
+        break;
       }
 
       page++;
@@ -1873,9 +1992,17 @@ export async function syncWooCommerceRankMathSEO(
         cache: 'no-store'
       });
 
+      if (prodResponse.status === 400) {
+        hasMore = false;
+        break;
+      }
+
       if (!prodResponse.ok) {
         throw new Error(`Erreur API WooCommerce: ${prodResponse.status} ${prodResponse.statusText}`);
       }
+
+      const totalPagesHeader = prodResponse.headers.get('x-wp-totalpages');
+      const totalPages = totalPagesHeader ? parseInt(totalPagesHeader, 10) : 1;
 
       const prods = await prodResponse.json();
       if (!Array.isArray(prods) || prods.length === 0) {
@@ -1916,6 +2043,11 @@ export async function syncWooCommerceRankMathSEO(
             updatedProductsCount++;
           }
         }
+      }
+
+      if (page >= totalPages || prods.length < 100) {
+        hasMore = false;
+        break;
       }
 
       page++;
