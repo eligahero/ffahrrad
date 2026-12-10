@@ -159,19 +159,26 @@ export default function ChatWidget({ enabled, storeName, storeIcon }: ChatWidget
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          aria-label={t('open_chat') || "Open Chat"}
-          className="bg-orange-600 hover:bg-orange-700 text-white rounded-full p-4 shadow-lg transition-transform hover:scale-105 flex items-center justify-center"
+          aria-label={t('open_chat') || "Beratung & Chat öffnen"}
+          className="relative group bg-gradient-to-br from-[#F59E0B] to-[#F28611] hover:from-[#F28611] hover:to-[#D97706] text-white rounded-full w-14 h-14 shadow-xl shadow-[#F28611]/35 ring-2 ring-white/25 transition-all duration-300 hover:scale-105 active:scale-95 flex items-center justify-center cursor-pointer"
         >
-          <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+          <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5" aria-hidden="true">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white" />
+          </span>
+          <svg className="w-7 h-7 transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+            <path d="M18 19a4 4 0 0 1-4 4h-2" />
+          </svg>
         </button>
       )}
 
       {isOpen && (
         <div className="bg-white w-80 sm:w-96 rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-gray-100" style={{ height: '500px', maxHeight: '80vh' }}>
           {/* Header */}
-          <div className="bg-orange-600 p-4 text-white flex justify-between items-center">
+          <div className="bg-gradient-to-r from-[#0F1B2A] to-[#182535] p-4 text-white flex justify-between items-center border-b border-white/10">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden border-2 border-orange-400">
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden border-2 border-[#F59E0B]">
                 {storeIcon ? (
                   <img src={storeIcon} alt={storeName || "Store"} className="w-full h-full object-contain" />
                 ) : (
@@ -180,7 +187,7 @@ export default function ChatWidget({ enabled, storeName, storeIcon }: ChatWidget
               </div>
               <div>
                 <h3 className="font-bold leading-tight">{storeName}</h3>
-                <p className="text-xs text-orange-200">{t('we_reply_quickly')}</p>
+                <p className="text-xs text-[#F59E0B]">{t('we_reply_quickly')}</p>
               </div>
             </div>
             <button onClick={() => setIsOpen(false)} className="text-orange-100 hover:text-white transition">
