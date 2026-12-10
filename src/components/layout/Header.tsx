@@ -196,7 +196,7 @@ export default function Header({
                     {isCategoryDropdownOpen && (
                       <div className="absolute right-0 mt-3 w-64 bg-[#0B131E]/95 backdrop-blur-xl border border-white/15 rounded-2xl shadow-2xl p-2.5 z-50 text-white animate-in fade-in zoom-in-95 duration-150">
                         <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-stone-400 border-b border-white/10">
-                          Fahrrad Kategorien
+                          Alle Kategorien
                         </div>
                         <div className="p-1 space-y-1">
                           <Link
@@ -251,6 +251,16 @@ export default function Header({
                             className="flex items-center px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-stone-200 hover:text-[#F59E0B] transition"
                           >
                             <span>🔦 Zubehör &amp; Helme</span>
+                          </Link>
+                          <Link
+                            href="/elektroscooter"
+                            onClick={() => setIsCategoryDropdownOpen(false)}
+                            className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/10 text-xs font-semibold text-stone-200 hover:text-[#F59E0B] transition"
+                          >
+                            <span>🛴 Elektroscooter</span>
+                            <span className="text-[9px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded font-black">
+                              NEU
+                            </span>
                           </Link>
                         </div>
                       </div>
