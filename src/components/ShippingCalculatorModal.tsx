@@ -1,0 +1,463 @@
+'use client';
+
+import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { usePathname } from 'next/navigation';
+import Price from '@/components/Price';
+import {
+  CountryShippingConfig,
+  DEFAULT_SHIPPING_MATRIX,
+  PARCEL_CATEGORY_META,
+  ParcelCategory,
+  calculateShippingCost,
+} from '@/lib/shippingCalculator';
+
+interface CalcProduct {
+  id: string;
+  title: string;
+  slug: string;
+  price: number;
+  image: string;
+  brand?: string;
+  categoryName?: string;
+}
+
+interface CalcApiResponse {
+  countries: CountryShippingConfig[];
+  products: Record<ParcelCategory, CalcProduct[]>;
+}
+
+const CATEGORIES: ParcelCategory[] = ['fahrrad', 'elektroscooter', 'zubehoer'];
+
+export default function ShippingCalculatorModal() {
+  const pathname = usePathname();
+  const [isOpen, setIsOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [countries, setCountries] = useState<CountryShippingConfig[]>(DEFAULT_SHIPPING_MATRIX);
+  const [products, setProducts] = useState<Record<ParcelCategory, CalcProduct[]>>({
+    fahrrad: [],
+    elektroscooter: [],
+    zubehoer: [],
+  });
+
+  const [category, setCategory] = useState<ParcelCategory>('fahrrad');
+  const [countryCode, setCountryCode] = useState<string>('DE');
+  const [selectedProductId, setSelectedProductId] = useState<string>('');
+  const [customValue, setCustomValue] = useState<string>('250');
+  const [quantity, setQuantity] = useState<number>(1);
+  const [productSearch, setProductSearch] = useState<string>('');
+  const [isProductListOpen, setIsProductListOpen] = useState<boolean>(false);
+
+  // Fetch live rates & products every time the modal opens so Admin edits apply immediately
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setLoading(true);
+    fetch('/api/shipping-calculator', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data: CalcApiResponse) => {
+        if (cancelled) return;
+        if (Array.isArray(data.countries) && data.countries.length > 0) {
+          setCountries(data.countries);
+          if (!data.countries.some((c) => c.code === countryCode)) {
+            setCountryCode(data.countries[0].code);
+          }
+        }
+        if (data.products) {
+          setProducts(data.products);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
+
+  const categoryProducts = products[category] || [];
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return categoryProducts.slice(0, 30);
+    return categoryProducts
+      .filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          (p.brand && p.brand.toLowerCase().includes(q))
+      )
+      .slice(0, 30);
+  }, [categoryProducts, productSearch]);
+
+  const selectedProduct = useMemo(
+    () => categoryProducts.find((p) => p.id === selectedProductId) || null,
+    [categoryProducts, selectedProductId]
+  );
+
+  const activeCountry = useMemo(
+    () => countries.find((c) => c.code === countryCode) || countries[0] || DEFAULT_SHIPPING_MATRIX[0],
+    [countries, countryCode]
+  );
+
+  const effectiveSubtotal = selectedProduct
+    ? selectedProduct.price * quantity
+    : Math.max(0, parseFloat(customValue) || 0) * quantity;
+
+  const result = useMemo(
+    () => calculateShippingCost(activeCountry, category, effectiveSubtotal),
+    [activeCountry, category, effectiveSubtotal]
+  );
+
+  // Hide on admin, cart, checkout pages
+  if (
+    pathname?.startsWith('/admin') ||
+    pathname?.startsWith('/checkout') ||
+    pathname?.startsWith('/cart')
+  ) {
+    return null;
+  }
+
+  const handleCategoryChange = (next: ParcelCategory) => {
+    setCategory(next);
+    setSelectedProductId('');
+    setProductSearch('');
+    setIsProductListOpen(false);
+    if (next === 'zubehoer') setCustomValue('45');
+    else if (next === 'elektroscooter') setCustomValue('399');
+    else setCustomValue('899');
+  };
+
+  return (
+    <>
+      {/* Floating Trigger Button (Bottom-Left, harmonized with dark navy header & amber accent) */}
+      <button
+        type="button"
+        onClick={() => setIsOpen(true)}
+        aria-label="Versandkosten berechnen"
+        className="fixed bottom-24 lg:bottom-6 left-4 sm:left-6 z-40 group flex items-center gap-2.5 pl-3.5 pr-4 py-2.5 sm:py-3 rounded-full bg-[#0F1B2A]/95 hover:bg-[#182535] text-white border border-white/15 backdrop-blur-md shadow-xl shadow-black/25 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
+      >
+        <span className="w-7 h-7 rounded-full bg-[#F28611]/20 text-[#F59E0B] group-hover:bg-[#F28611] group-hover:text-white flex items-center justify-center transition-colors">
+          <svg
+            className="w-4 h-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+            <path d="M15 18H9" />
+            <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+            <circle cx="17" cy="18" r="2" />
+            <circle cx="7" cy="18" r="2" />
+          </svg>
+        </span>
+        <span className="text-xs sm:text-[13px] font-bold tracking-wide whitespace-nowrap">
+          Versandkosten
+        </span>
+      </button>
+
+      {/* Modal Overlay */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+          onClick={() => setIsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shipping-calc-title"
+        >
+          <div
+            className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden max-h-[92vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-[#0B131E] via-[#0F1B2A] to-[#182535] px-5 sm:px-7 py-5 text-white flex items-center justify-between border-b border-white/10">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#F59E0B]">
+                  <span>🚚</span> Fahrrad Franke Logistik
+                </span>
+                <h2 id="shipping-calc-title" className="text-lg sm:text-xl font-black tracking-tight mt-0.5">
+                  Versandkosten-Rechner
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Schließen"
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white flex items-center justify-center transition cursor-pointer"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+              {/* 1. Parcel Category Selector */}
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-2">
+                  1. Kategorie / Pakettyp wählen
+                </label>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {CATEGORIES.map((cat) => {
+                    const meta = PARCEL_CATEGORY_META[cat];
+                    const active = category === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => handleCategoryChange(cat)}
+                        className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                          active
+                            ? 'border-[#F28611] bg-orange-50/70 text-[#0B131E] shadow-xs'
+                            : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-stone-50'
+                        }`}
+                      >
+                        <span className="text-xl leading-none">{meta.icon}</span>
+                        <span className="text-xs sm:text-sm font-extrabold leading-tight">
+                          {meta.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Product Picker OR Custom Order Value + Destination Country */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Destination Country */}
+                <div>
+                  <label
+                    htmlFor="calc-country"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5"
+                  >
+                    2. Zielland
+                  </label>
+                  <select
+                    id="calc-country"
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] focus:border-[#F28611] cursor-pointer"
+                  >
+                    {countries.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Order Value / Quantity */}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                    3. Warenwert (€) &amp; Menge
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={selectedProduct ? selectedProduct.price.toFixed(2) : customValue}
+                      onChange={(e) => {
+                        setSelectedProductId('');
+                        setCustomValue(e.target.value);
+                      }}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611]"
+                    />
+                    <select
+                      aria-label="Menge"
+                      value={quantity}
+                      onChange={(e) => setQuantity(Number(e.target.value))}
+                      className="w-20 px-2.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] cursor-pointer"
+                    >
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n}×
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional Product Selector */}
+              <div className="relative">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                  Optional: Direkt ein Produkt aus „{PARCEL_CATEGORY_META[category].label}“ auswählen
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={selectedProduct ? selectedProduct.title : productSearch}
+                    onFocus={() => setIsProductListOpen(true)}
+                    onChange={(e) => {
+                      setSelectedProductId('');
+                      setProductSearch(e.target.value);
+                      setIsProductListOpen(true);
+                    }}
+                    placeholder={
+                      loading
+                        ? 'Produkte werden geladen...'
+                        : `Produkt suchen (${categoryProducts.length} verfügbar)...`
+                    }
+                    className="w-full px-3.5 py-2.5 pr-9 rounded-xl border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#F28611]"
+                  />
+                  {(selectedProduct || productSearch) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedProductId('');
+                        setProductSearch('');
+                        setIsProductListOpen(false);
+                      }}
+                      aria-label="Auswahl zurücksetzen"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                {isProductListOpen && filteredProducts.length > 0 && (
+                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-stone-200 rounded-2xl shadow-xl max-h-52 overflow-y-auto z-30 divide-y divide-stone-100">
+                    {filteredProducts.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProductId(p.id);
+                          setProductSearch('');
+                          setIsProductListOpen(false);
+                        }}
+                        className="w-full text-left px-3 py-2.5 hover:bg-orange-50/70 flex items-center justify-between gap-3 transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-stone-100 shrink-0 relative overflow-hidden flex items-center justify-center">
+                            {p.image ? (
+                              <Image
+                                src={p.image}
+                                alt={p.title}
+                                width={36}
+                                height={36}
+                                className="w-full h-full object-contain p-0.5"
+                              />
+                            ) : (
+                              <span className="text-sm">{PARCEL_CATEGORY_META[category].icon}</span>
+                            )}
+                          </div>
+                          <span className="text-xs font-semibold text-stone-800 truncate">
+                            {p.title}
+                          </span>
+                        </div>
+                        <Price amount={p.price} className="text-xs font-extrabold text-[#0B131E] shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Live Calculation Result */}
+              <div className="rounded-2xl bg-[#0F1B2A] text-white p-5 space-y-4 border border-white/10">
+                <div className="flex items-center justify-between text-xs text-stone-300 border-b border-white/10 pb-3">
+                  <span>
+                    {activeCountry.flag} <strong className="text-white">{activeCountry.name}</strong> ·{' '}
+                    {PARCEL_CATEGORY_META[category].label}
+                  </span>
+                  <span className="text-[#F59E0B] font-semibold">{result.carrier}</span>
+                </div>
+
+                {/* Standard vs Express Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Standard */}
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-4 flex flex-col justify-between">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold uppercase tracking-wider text-stone-300">
+                        Standardversand
+                      </span>
+                      {result.isFreeStandard && (
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                          Kostenlos
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-2xl font-black text-white my-1">
+                      {result.isFreeStandard ? (
+                        <span className="text-emerald-400">0,00 €</span>
+                      ) : (
+                        <Price amount={result.standardCost} />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-stone-400">
+                      Lieferzeit: <strong className="text-stone-200">{result.deliveryDaysStd}</strong>
+                    </p>
+                  </div>
+
+                  {/* Express */}
+                  <div className="rounded-xl bg-[#F28611]/10 border border-[#F28611]/35 p-4 flex flex-col justify-between">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
+                        Expressversand
+                      </span>
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-[#F28611]/25 text-[#F59E0B]">
+                        Priorität
+                      </span>
+                    </div>
+                    <div className="text-2xl font-black text-white my-1">
+                      <Price amount={result.expressCost} />
+                    </div>
+                    <p className="text-[11px] text-stone-300">
+                      Lieferzeit: <strong className="text-white">{result.deliveryDaysExp}</strong>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Free shipping threshold hint (e.g. DE bikes < 150€) */}
+                {result.amountToFree > 0 && result.freeAbove !== null && (
+                  <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-2">
+                    <span>
+                      💡 Noch <strong className="text-white"><Price amount={result.amountToFree} /></strong> bis zum kostenlosen Standardversand (ab <Price amount={result.freeAbove} />)!
+                    </span>
+                  </div>
+                )}
+
+                {/* Selected Product Footer Link */}
+                {selectedProduct && (
+                  <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-3 text-xs">
+                    <span className="text-stone-300 truncate">
+                      Gesamt (Standard):{' '}
+                      <strong className="text-white text-sm">
+                        <Price amount={effectiveSubtotal + result.standardCost} />
+                      </strong>
+                    </span>
+                    <Link
+                      href={`/produto/${selectedProduct.slug}`}
+                      onClick={() => setIsOpen(false)}
+                      className="px-4 py-2 rounded-xl bg-[#F28611] hover:bg-[#D97706] text-white font-bold transition shrink-0"
+                    >
+                      Zum Produkt &rarr;
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

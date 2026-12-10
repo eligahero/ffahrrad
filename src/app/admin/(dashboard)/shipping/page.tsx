@@ -1,14 +1,18 @@
-import { getShippingZones } from '@/actions/shipping';
+import { getShippingZones, getShippingCalculatorMatrix } from '@/actions/shipping';
 import ShippingManager from './ShippingManager';
+import CalculatorRatesManager from './CalculatorRatesManager';
 import { getTranslations } from 'next-intl/server';
 
 export const metadata = {
-  title: 'Shipping Settings | Lenha & Carvao Silva Dias Admin',
+  title: 'Versand & Tarife | Fahrrad Franke Admin',
 };
 
 export default async function ShippingPage() {
   const t = await getTranslations('AdminShipping');
-  const initialZones = await getShippingZones();
+  const [initialZones, initialMatrix] = await Promise.all([
+    getShippingZones(),
+    getShippingCalculatorMatrix(),
+  ]);
 
   return (
     <div>
@@ -17,7 +21,11 @@ export default async function ShippingPage() {
         <p className="text-gray-500 mt-2">{t('subtitle')}</p>
       </div>
 
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      {/* Dynamic Parcel-Type & Country Shipping Calculator Rates */}
+      <CalculatorRatesManager initialMatrix={initialMatrix} />
+
+      {/* Existing Checkout Shipping Zones */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <ShippingManager initialZones={initialZones} />
       </div>
     </div>

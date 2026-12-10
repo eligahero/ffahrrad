@@ -3,6 +3,12 @@
 import prisma from '@/lib/prisma';
 import { revalidatePath, updateTag } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
+import {
+  CountryShippingConfig,
+  DEFAULT_SHIPPING_MATRIX,
+  SHIPPING_CALCULATOR_SETTING_KEY,
+  parseShippingMatrix,
+} from '@/lib/shippingCalculator';
 
 // --- ZONES ---
 
@@ -120,6 +126,100 @@ export async function deleteShippingMethod(id: string) {
     return { success: true };
   } catch (error: any) {
     console.error('Error deleting shipping method:', error);
+    return { success: false, error: error.message };
+  }
+}
+
+// --- DYNAMIC SHIPPING CALCULATOR MATRIX (Admin Settings) ---
+
+export async function getShippingCalculatorMatrix(): Promise<CountryShippingConfig[]> {
+  await requireAdmin();
+  try {
+    const setting = await prisma.setting.findUnique({
+      where: { key: SHIPPING_CALCULATOR_SETTING_KEY },
+    });
+    return parseShippingMatrix(setting?.value);
+  } catch (error) {
+    console.error('Error fetching shipping calculator matrix:', error);
+    return DEFAULT_SHIPPING_MATRIX;
+  }
+}
+
+export async function saveShippingCalculatorMatrix(matrix: CountryShippingConfig[]) {
+  await requireAdmin();
+  try {
+    await prisma.setting.upsert({
+      where: { key: SHIPPING_CALCULATOR_SETTING_KEY },
+      update: { value: JSON.stringify(matrix) },
+      create: { key: SHIPPING_CALCULATOR_SETTING_KEY, value: JSON.stringify(matrix) },
+    });
+
+    // Also sync Fahrrad base zones in ShippingZone table so Checkout stays aligned
+    const existingZones = await prisma.shippingZone.findMany({ include: { methods: true } });
+    const normalize = (s: string) => s.trim().toLowerCase();
+
+    for (const country of matrix) {
+      let zone = existingZones.find((z) => normalize(z.name) === normalize(country.name));
+      if (!zone) {
+        zone = await prisma.shippingZone.create({
+          data: {
+            name: country.name,
+            isActive: country.isActive,
+            methods: {
+              create: [
+                {
+                  type: country.rates.fahrrad.freeAbove !== null ? 'Kostenloser Versand' : 'Standardversand',
+                  rate: country.rates.fahrrad.freeAbove !== null ? 0 : country.rates.fahrrad.standard,
+                  minOrderAmount: country.rates.fahrrad.freeAbove,
+                  isActive: true,
+                },
+                {
+                  type: 'Expressversand',
+                  rate: country.rates.fahrrad.express,
+                  minOrderAmount: null,
+                  isActive: true,
+                },
+              ],
+            },
+          },
+          include: { methods: true },
+        });
+      } else {
+        if (zone.isActive !== country.isActive) {
+          await prisma.shippingZone.update({
+            where: { id: zone.id },
+            data: { isActive: country.isActive },
+          });
+        }
+        const stdMethod = zone.methods.find((m) => /standard|kostenlos|gratuit/i.test(m.type));
+        const expMethod = zone.methods.find((m) => /express/i.test(m.type));
+        if (stdMethod) {
+          const isFreeRule = country.rates.fahrrad.freeAbove !== null;
+          await prisma.shippingMethod.update({
+            where: { id: stdMethod.id },
+            data: {
+              rate: isFreeRule ? 0 : country.rates.fahrrad.standard,
+              minOrderAmount: country.rates.fahrrad.freeAbove,
+            },
+          });
+        }
+        if (expMethod) {
+          await prisma.shippingMethod.update({
+            where: { id: expMethod.id },
+            data: { rate: country.rates.fahrrad.express },
+          });
+        }
+      }
+    }
+
+    revalidatePath('/admin/shipping');
+    revalidatePath('/');
+    revalidatePath('/checkout');
+    updateTag('shipping');
+    updateTag('settings');
+    return { success: true };
+  } catch (error: any) {
+    console.error('Error saving shipping calculator matrix:', error);
     return { success: false, error: error.message };
   }
 }

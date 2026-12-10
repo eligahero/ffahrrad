@@ -5,7 +5,6 @@ import PromoBanners from '@/components/home/PromoBanners';
 import FullWidthBanner from '@/components/home/FullWidthBanner';
 import TrustBar from '@/components/home/TrustBar';
 import CategoryExplorer from '@/components/home/CategoryExplorer';
-import ShippingSimulator from '@/components/home/ShippingSimulator';
 import FeaturedProductTabs from '@/components/home/FeaturedProductTabs';
 import HeatingGuideBlogs from '@/components/home/HeatingGuideBlogs';
 import { SectionConfig } from '@/app/admin/(dashboard)/landing/LandingForm';
@@ -26,7 +25,7 @@ export default async function Home() {
     getCachedHomepageData(),
   ]);
 
-  const { promoProducts, simulatorProducts, heroShowcaseProducts } = homepageData;
+  const { promoProducts } = homepageData;
 
   let layout: SectionConfig[] = [];
   try {
@@ -35,9 +34,8 @@ export default async function Home() {
     } else {
       layout = [
         { id: 'sec_1', type: 'Hero', name: 'Hero', enabled: true, settings: {} },
-        { id: 'sec_featured', type: 'FeaturedProductTabs', name: 'Produtos em Destaque', enabled: true, settings: {} },
-        { id: 'sec_shipping', type: 'ShippingSimulator', name: 'Simulador de Envio', enabled: true, settings: {} },
-        { id: 'sec_blogs', type: 'HeatingGuideBlogs', name: 'Guia de Aquecimento', enabled: true, settings: {} },
+        { id: 'sec_featured', type: 'FeaturedProductTabs', name: 'Ausgewählte Fahrräder', enabled: true, settings: {} },
+        { id: 'sec_blogs', type: 'HeatingGuideBlogs', name: 'Fahrrad-Ratgeber', enabled: true, settings: {} },
         { id: 'sec_newsletter', type: 'Newsletter', name: 'Newsletter', enabled: true, settings: {} }
       ];
     }
@@ -61,7 +59,8 @@ export default async function Home() {
         return <FeaturedProductTabs key={section.id} initialProducts={promoProducts} />;
       case 'ShippingSimulator':
       case 'BestSeller':
-        return <ShippingSimulator key={section.id} productsData={simulatorProducts} />;
+        // Replaced by the global floating ShippingCalculatorModal button
+        return null;
       case 'HeatingGuideBlogs':
       case 'LatestBlogs':
         return <HeatingGuideBlogs key={section.id} />;
