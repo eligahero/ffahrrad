@@ -1,9 +1,20 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import ProductCard from '@/components/shop/ProductCard';
 import { getCachedHotProducts } from '@/lib/cache';
 
 export const revalidate = 3600;
+
+const storeName = process.env.NEXT_PUBLIC_STORE_NAME || 'Fahrrad Franke';
+
+export const metadata: Metadata = {
+  title: `Bestseller – Beliebte E-Bikes & Fahrräder | ${storeName}`,
+  description: 'Entdecken Sie unsere meistgekauften E-Bikes, Mountainbikes und Trekkingräder von KTM, Cube & Top-Marken.',
+  alternates: {
+    canonical: '/hot',
+  },
+};
 
 export default async function HotProductsPage() {
   const t = await getTranslations('HotProducts');

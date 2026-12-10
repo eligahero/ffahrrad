@@ -20,14 +20,17 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
-const storeName = process.env.NEXT_PUBLIC_STORE_NAME || "Lenha & Carvao Silva Dias";
+const storeName = process.env.NEXT_PUBLIC_STORE_NAME || "Fahrrad Franke";
+
+const DEFAULT_HOME_TITLE = `${storeName} – E-Bikes, Mountainbikes & Fahrräder online kaufen`;
+const DEFAULT_HOME_DESCRIPTION = "E-Bikes, Mountainbikes, Gravel- & Trekkingräder von KTM, Cube & Co. ✓ Montiert & fahrbereit ✓ 30 Tage Rückgabe ✓ Schneller Versand.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const settingsMap = await getCachedSettings();
   const faviconUrl = settingsMap['FAVICON_IMAGE'];
-  const title = settingsMap['HOME_META_TITLE'] || `${storeName} | E-commerce`;
-  const description = settingsMap['HOME_META_DESCRIPTION'] || "Découvrez notre vaste sélection de produits de haute qualité sur notre boutique en ligne complète.";
-  const ogImage = settingsMap['HEADER_LOGO_IMAGE'] || '/logo.jpg';
+  const title = settingsMap['HOME_META_TITLE'] || DEFAULT_HOME_TITLE;
+  const description = settingsMap['HOME_META_DESCRIPTION'] || DEFAULT_HOME_DESCRIPTION;
+  const ogImage = settingsMap['OG_DEFAULT_IMAGE'] || settingsMap['HEADER_LOGO_IMAGE'] || '/franke-logo.png';
 
   const baseUrl = SITE_URL;
 
@@ -40,12 +43,11 @@ export async function generateMetadata(): Promise<Metadata> {
       description: description,
       url: baseUrl,
       siteName: storeName,
+      locale: 'de_DE',
       images: [
         {
           url: ogImage,
-          width: 1200,
-          height: 630,
-          alt: `${storeName} preview`,
+          alt: `${storeName} – Fahrräder & E-Bikes`,
         }
       ],
       type: 'website',
@@ -89,13 +91,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     taxIncludedInPrice: settingsMap.TAX_INCLUDED_IN_PRICE === 'true',
     defaultVatRate: Number(settingsMap.DEFAULT_VAT_RATE) || 20,
   };
-  const contactSlug = settingsMap.CONTACT_SLUG || 'contactar-nos';
+  const contactSlug = settingsMap.CONTACT_SLUG || 'contact';
   const defaultMenuLinks = [
-    { label: 'Início', url: '/' },
-    { label: 'Loja', url: '/shop' },
-    { label: 'Devoluções', url: '/politica-de-devolucao-e-reembolso' },
-    { label: 'Expedição', url: '/politica-de-expedicao' },
-    { label: 'Contacto', url: `/${contactSlug}` },
+    { label: 'Startseite', url: '/' },
+    { label: 'Shop', url: '/shop' },
+    { label: 'Versand', url: '/versandpolitik' },
+    { label: 'Impressum', url: '/impressum' },
+    { label: 'Kontakt', url: `/${contactSlug}` },
   ];
 
   let menuLinks = defaultMenuLinks;
@@ -108,8 +110,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
   
   const defaultFooterColumns = [
-    { title: 'Contact Us', links: [{ label: 'About Us', url: '#' }, { label: 'Contact Us', url: '#' }] },
-    { title: 'Account', links: [{ label: 'Shop', url: '#' }, { label: 'Checkout', url: '#' }] }
+    { title: 'Informationen', links: [{ label: 'Über uns', url: '/ueber-uns' }, { label: 'Kontakt', url: `/${contactSlug}` }] },
+    { title: 'Shop', links: [{ label: 'Alle Fahrräder', url: '/shop' }, { label: 'Angebote', url: '/sale' }] }
   ];
   let footerColumns = defaultFooterColumns;
   try {
@@ -119,7 +121,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   } catch (e) {}
 
   const defaultTopBarLinks = [
-    { label: 'Rastrear Encomenda', icon: 'truck', url: '/order-tracking' },
+    { label: 'Sendungsverfolgung', icon: 'truck', url: '/order-tracking' },
   ];
   let topBarLinks = defaultTopBarLinks;
   try {
@@ -128,25 +130,24 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     }
   } catch (e) {}
 
-  // Remove Store location and ensure Order Tracking is in Portuguese
   topBarLinks = (topBarLinks || [])
     .filter((link: any) => !link.label?.toLowerCase().includes('store') && !link.url?.includes('store-locator'))
     .map((link: any) => {
       if (link.label?.toLowerCase().includes('order') || link.label?.toLowerCase().includes('track') || link.url?.includes('order-tracking')) {
-        return { ...link, label: 'Rastrear Encomenda' };
+        return { ...link, label: 'Sendungsverfolgung' };
       }
       return link;
     });
 
   const { newCount: newProductsCount, hotCount: hotProductsCount, saleCount: saleProductsCount } = await getCachedProductCounts();
 
-  const storeName = process.env.NEXT_PUBLIC_STORE_NAME || "My Store";
+  const storeName = process.env.NEXT_PUBLIC_STORE_NAME || "Fahrrad Franke";
 
   const storeSettings = {
-    announcement: settingsMap.HEADER_ANNOUNCEMENT_TEXT || settingsMap.HEADER_ANNOUNCEMENT || 'Envios para todo o Portugal Continental com descarga por plataforma elevatória',
+    announcement: settingsMap.HEADER_ANNOUNCEMENT_TEXT || settingsMap.HEADER_ANNOUNCEMENT || 'Montiert & fahrbereit geliefert · 30 Tage Rückgaberecht · Werkstattgeprüft',
     logoImage: settingsMap.HEADER_LOGO_IMAGE && settingsMap.HEADER_LOGO_IMAGE !== '/logo.png' ? settingsMap.HEADER_LOGO_IMAGE : '',
-    supportPhone: settingsMap.FOOTER_SUPPORT_PHONE ?? settingsMap.HEADER_SUPPORT_PHONE ?? '+351 253 000 000',
-    supportEmail: settingsMap.FOOTER_SUPPORT_EMAIL ?? settingsMap.HEADER_SUPPORT_EMAIL ?? 'cabeliminizenda@gmail.com',
+    supportPhone: settingsMap.FOOTER_SUPPORT_PHONE ?? settingsMap.HEADER_SUPPORT_PHONE ?? '',
+    supportEmail: settingsMap.FOOTER_SUPPORT_EMAIL ?? settingsMap.HEADER_SUPPORT_EMAIL ?? '',
     menuLinks: menuLinks,
     topBarLinks: topBarLinks,
     loginText: settingsMap.LOGIN_TEXT,
@@ -157,21 +158,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     footerBgColor: settingsMap.FOOTER_BG_COLOR || '#0B131E',
     footerTextColor: settingsMap.FOOTER_TEXT_COLOR || '#d1d5db',
     footerHeadingColor: settingsMap.FOOTER_HEADING_COLOR || '#ffffff',
-    footerAddress1: settingsMap.FOOTER_ADDRESS_1 ?? 'Braga, Portugal Continental',
-    footerAddress2: settingsMap.FOOTER_ADDRESS_2 ?? 'Entregas regulares com camião plataforma em todo o território continental',
-    footerLocationsTitle: settingsMap.FOOTER_LOCATIONS_TITLE || 'Área de Entrega',
-    footerNewsletterTitle: settingsMap.FOOTER_NEWSLETTER_TITLE || 'Newsletter Silva Dias',
-    footerNewsletterText: settingsMap.FOOTER_NEWSLETTER_TEXT || 'Receba dicas sazonais de poupança térmica, novidades em biomassa e ofertas exclusivas antes do inverno.',
-    footerNewsletterPlaceholder: settingsMap.FOOTER_NEWSLETTER_PLACEHOLDER || 'O seu endereço de email...',
-    footerCallUsText: settingsMap.FOOTER_CALL_US_TEXT || 'Apoio ao Cliente',
-    footerCopyright: settingsMap.FOOTER_COPYRIGHT || `© 2026 ${storeName}. Todos os direitos reservados.`,
+    footerAddress1: settingsMap.FOOTER_ADDRESS_1 ?? '',
+    footerAddress2: settingsMap.FOOTER_ADDRESS_2 ?? 'Schneller & sicherer Speditionsversand in Deutschland & Europa',
+    footerLocationsTitle: settingsMap.FOOTER_LOCATIONS_TITLE || 'Liefergebiet',
+    footerNewsletterTitle: settingsMap.FOOTER_NEWSLETTER_TITLE || `${storeName} Newsletter`,
+    footerNewsletterText: settingsMap.FOOTER_NEWSLETTER_TEXT || 'Erhalten Sie exklusive Angebote, E-Bike-Neuheiten und Experten-Tipps direkt in Ihr Postfach.',
+    footerNewsletterPlaceholder: settingsMap.FOOTER_NEWSLETTER_PLACEHOLDER || 'Ihre E-Mail-Adresse...',
+    footerCallUsText: settingsMap.FOOTER_CALL_US_TEXT || 'Kundenservice',
+    footerCopyright: settingsMap.FOOTER_COPYRIGHT || `© ${new Date().getFullYear()} ${storeName}. Alle Rechte vorbehalten.`,
     footerSocialFacebook: settingsMap.FOOTER_SOCIAL_FACEBOOK || '#',
     footerSocialTwitter: settingsMap.FOOTER_SOCIAL_TWITTER || '#',
     footerSocialInstagram: settingsMap.FOOTER_SOCIAL_INSTAGRAM || '#',
     footerSocialLinkedin: settingsMap.FOOTER_SOCIAL_LINKEDIN || '#',
     footerColumns: footerColumns,
     footerLogoImage: settingsMap.FOOTER_LOGO_IMAGE || '',
-    footerDescription: settingsMap.FOOTER_DESCRIPTION || 'A Lenha & Carvão Silva Dias é especialista em soluções de aquecimento a biomassa, pellets certificados ENplus A1, lenha selecionada, recuperadores de calor e salamandras de alto rendimento. Entregamos em todo o Portugal Continental com camião plataforma e serviço personalizado.',
+    footerDescription: settingsMap.FOOTER_DESCRIPTION || `${storeName} ist Ihr Fachhändler für hochwertige E-Bikes, Mountainbikes, Gravel-, Trekking- und Cityräder sowie Fahrradzubehör. Jedes Rad wird fachmännisch montiert, werkstattgeprüft und fahrbereit geliefert.`,
     footerShowAddress: settingsMap.FOOTER_SHOW_ADDRESS !== 'false',
     footerShowEmail: settingsMap.FOOTER_SHOW_EMAIL !== 'false',
     footerShowPhone: settingsMap.FOOTER_SHOW_PHONE !== 'false',
@@ -183,19 +184,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     footerPaymentOpay: settingsMap.FOOTER_PAYMENT_OPAY !== 'false',
     categories: await getCachedCategoriesTree(),
     maintenanceMode: settingsMap.MAINTENANCE_MODE === 'true',
-    maintenanceTitle: settingsMap.MAINTENANCE_TITLE || 'Loja em Manutenção',
-    maintenanceMessage: settingsMap.MAINTENANCE_MESSAGE || 'Estamos a atualizar o catálogo de aquecimento. Voltamos em breve!',
+    maintenanceTitle: settingsMap.MAINTENANCE_TITLE || 'Shop im Wartungsmodus',
+    maintenanceMessage: settingsMap.MAINTENANCE_MESSAGE || 'Wir aktualisieren gerade unser Fahrrad-Sortiment. Wir sind in Kürze wieder für Sie da!',
     maintenanceImage: settingsMap.MAINTENANCE_IMAGE || '',
     searchBorderColor: settingsMap.SEARCH_BORDER_COLOR || '#d1d5db',
-    searchPlaceholder: settingsMap.SEARCH_PLACEHOLDER || 'Pesquisar pellets, lenha, salamandras, recuperadores...',
-    searchBtnText: settingsMap.SEARCH_BTN_TEXT || 'Pesquisar',
+    searchPlaceholder: settingsMap.SEARCH_PLACEHOLDER || 'Nach E-Bikes, MTB, Gravel, Marken suchen...',
+    searchBtnText: settingsMap.SEARCH_BTN_TEXT || 'Suchen',
     searchBtnBgColor: settingsMap.SEARCH_BTN_BG_COLOR || '#F28611',
     searchBtnTextColor: settingsMap.SEARCH_BTN_TEXT_COLOR || '#ffffff',
     showNew: newProductsCount > 0,
     showHot: hotProductsCount >= 3,
     showSale: saleProductsCount > 0,
-    mobileAboutTitle: settingsMap.MOBILE_ABOUT_TITLE || 'Lenha & Carvão Silva Dias',
-    mobileAboutDesc: settingsMap.MOBILE_ABOUT_DESC || 'Especialistas em biomassa, lenha de qualidade superior, recuperadores e soluções térmicas sustentáveis em Portugal.',
+    mobileAboutTitle: settingsMap.MOBILE_ABOUT_TITLE || storeName,
+    mobileAboutDesc: settingsMap.MOBILE_ABOUT_DESC || 'Ihr Fachhändler für E-Bikes, Mountainbikes, Gravel- & Cityräder – montiert und fahrbereit geliefert.',
     mobileMenuLinks: (() => {
       try {
         return settingsMap.MOBILE_MENU_LINKS ? JSON.parse(settingsMap.MOBILE_MENU_LINKS) : menuLinks;
@@ -231,6 +232,55 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const globalFont = /^[A-Za-z0-9 \-]{1,50}$/.test(rawFont) ? rawFont : 'Inter';
   const fontUrl = `https://fonts.googleapis.com/css2?family=${globalFont.replace(/ /g, '+')}:wght@300;400;500;600;700;800&display=swap`;
 
+  // ---- Structured data: BikeStore (LocalBusiness subtype) + WebSite with SearchAction ----
+  const toAbsolute = (url?: string) => (!url ? undefined : url.startsWith('http') ? url : `${SITE_URL}${url.startsWith('/') ? '' : '/'}${url}`);
+  const isPlaceholder = (v?: string) => !v || /mystore\.com|example\.com|lenhaecarvao|cabeliminizenda|\+351|253 000/i.test(v);
+  const schemaPhone = [settingsMap.FOOTER_SUPPORT_PHONE, settingsMap.HEADER_SUPPORT_PHONE, settingsMap.CONTACT_PHONE].find(v => !isPlaceholder(v));
+  const schemaEmail = [settingsMap.FOOTER_SUPPORT_EMAIL, settingsMap.HEADER_SUPPORT_EMAIL, settingsMap.CONTACT_EMAIL_DISPLAY].find(v => !isPlaceholder(v));
+  const sameAs = [settingsMap.FOOTER_SOCIAL_FACEBOOK, settingsMap.FOOTER_SOCIAL_INSTAGRAM, settingsMap.FOOTER_SOCIAL_TWITTER, settingsMap.FOOTER_SOCIAL_LINKEDIN]
+    .filter((u): u is string => !!u && u.startsWith('http'));
+  const storeAddress = settingsMap.STORE_ADDRESS || settingsMap.CONTACT_ADDRESS || (!isPlaceholder(settingsMap.FOOTER_ADDRESS_1) && !/Braga|Portugal/i.test(settingsMap.FOOTER_ADDRESS_1 || '') ? settingsMap.FOOTER_ADDRESS_1 : undefined);
+
+  const storeJsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BikeStore",
+        "@id": `${SITE_URL}/#store`,
+        "name": storeName,
+        "url": SITE_URL,
+        "logo": toAbsolute(settingsMap.HEADER_LOGO_IMAGE || '/franke-logo.png'),
+        "image": toAbsolute(settingsMap.HEADER_LOGO_IMAGE || '/franke-logo.png'),
+        "description": "Fahrradfachhändler für E-Bikes, Mountainbikes, Gravel-, Trekking- und Cityräder sowie Fahrradzubehör – montiert, werkstattgeprüft und fahrbereit geliefert.",
+        "priceRange": "€€",
+        "currenciesAccepted": "EUR",
+        ...(schemaPhone ? { "telephone": schemaPhone } : {}),
+        ...(schemaEmail ? { "email": schemaEmail } : {}),
+        "address": {
+          "@type": "PostalAddress",
+          ...(storeAddress ? { "streetAddress": storeAddress } : {}),
+          ...(settingsMap.STORE_POSTAL_CODE ? { "postalCode": settingsMap.STORE_POSTAL_CODE } : {}),
+          ...(settingsMap.STORE_CITY ? { "addressLocality": settingsMap.STORE_CITY } : {}),
+          "addressCountry": settingsMap.STORE_COUNTRY || "DE",
+        },
+        ...(sameAs.length ? { "sameAs": sameAs } : {}),
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${SITE_URL}/#website`,
+        "url": SITE_URL,
+        "name": storeName,
+        "inLanguage": "de-DE",
+        "publisher": { "@id": `${SITE_URL}/#store` },
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": { "@type": "EntryPoint", "urlTemplate": `${SITE_URL}/search?q={search_term_string}` },
+          "query-input": "required name=search_term_string",
+        },
+      },
+    ],
+  };
+
   return (
     <html
       lang={locale}
@@ -238,13 +288,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <head>
         <link rel="alternate" type="application/rss+xml" title={`${storeName} - Blog RSS`} href="/rss.xml" />
-        {settingsMap.FAVICON_IMAGE && (
-          <>
-            <link rel="icon" href={settingsMap.FAVICON_IMAGE} />
-            <link rel="shortcut icon" href={settingsMap.FAVICON_IMAGE} />
-            <link rel="apple-touch-icon" href={settingsMap.FAVICON_IMAGE} />
-          </>
-        )}
         {globalFont !== 'Inter' && (
           <>
             <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -265,22 +308,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: safeJsonLd({
-              "@context": "https://schema.org",
-              "@type": "LocalBusiness",
-              "name": storeName,
-              "image": settingsMap.HEADER_LOGO_IMAGE || '/logo.jpg',
-              "url": SITE_URL,
-              "telephone": settingsMap.FOOTER_SUPPORT_PHONE ?? settingsMap.HEADER_SUPPORT_PHONE,
-              "email": settingsMap.FOOTER_SUPPORT_EMAIL ?? settingsMap.HEADER_SUPPORT_EMAIL,
-              "address": {
-                "@type": "PostalAddress",
-                "streetAddress": settingsMap.FOOTER_ADDRESS_1 || '',
-                "addressCountry": settingsMap.STORE_COUNTRY || "DE",
-                "addressLocality": "Langenhagen"
-              },
-              "description": "Ihr zuverlässiger Partner für Kaminholz, Holzpellets und Holzbriketts."
-            })
+            __html: safeJsonLd(storeJsonLd)
           }}
         />
         <ThemeProvider themeColor={settingsMap.THEME_COLOR || '#F28611'} />
@@ -293,8 +321,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 {children}
                 <DeferredWidgets 
                   chatEnabled={settingsMap.CHAT_ENABLED !== 'false'} 
-                  chatStoreName={settingsMap.CHAT_STORE_NAME || settingsMap.STORE_NAME || 'Lenha & Carvao Silva Dias'} 
-                  chatStoreIcon={settingsMap.CHAT_STORE_ICON || settingsMap.HEADER_LOGO_IMAGE || settingsMap.FAVICON_IMAGE || '/logo.png'} 
+                  chatStoreName={settingsMap.CHAT_STORE_NAME || settingsMap.STORE_NAME || storeName} 
+                  chatStoreIcon={settingsMap.CHAT_STORE_ICON || settingsMap.HEADER_LOGO_IMAGE || settingsMap.FAVICON_IMAGE || '/franke-logo.png'} 
                 />
               </StoreLayout>
             </CurrencyProvider>

@@ -1,9 +1,20 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import ProductCard from '@/components/shop/ProductCard';
 import { getCachedSaleProducts } from '@/lib/cache';
 
 export const revalidate = 3600;
+
+const storeName = process.env.NEXT_PUBLIC_STORE_NAME || 'Fahrrad Franke';
+
+export const metadata: Metadata = {
+  title: `Fahrrad Sale – E-Bikes & Fahrräder reduziert | ${storeName}`,
+  description: 'Jetzt auf reduzierte E-Bikes, Mountainbikes, Gravel- & Trekkingräder sparen. Montiert & fahrbereit geliefert – nur solange der Vorrat reicht.',
+  alternates: {
+    canonical: '/sale',
+  },
+};
 
 export default async function SaleProductsPage() {
   const t = await getTranslations('SaleProducts');

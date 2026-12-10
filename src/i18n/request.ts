@@ -14,7 +14,7 @@ export default getRequestConfig(async () => {
   const isAdminRoute = pathname.startsWith('/admin');
 
   // Fetch settings from DB
-  let activeLanguage = 'pt';
+  let activeLanguage = 'de';
   let translationScope = 'all'; // 'frontend_only', 'admin_only', 'all'
 
   try {
@@ -28,14 +28,12 @@ export default getRequestConfig(async () => {
   }
 
   // Determine locale based on scope options
-  let locale = 'pt'; // default fallback for Lenha & Carvao Silva Dias
+  // Storefront is German-only (Fahrrad Franke). Public pages are always rendered in `de`
+  // so <html lang> and all SEO texts stay German even if the DB setting can't be read.
+  let locale = 'de';
 
-  if (translationScope === 'all') {
+  if (isAdminRoute && (translationScope === 'all' || translationScope === 'admin_only')) {
     locale = activeLanguage;
-  } else if (translationScope === 'frontend_only') {
-    locale = isAdminRoute ? 'pt' : activeLanguage;
-  } else if (translationScope === 'admin_only') {
-    locale = isAdminRoute ? activeLanguage : 'pt';
   }
 
   let messages;
@@ -50,7 +48,7 @@ export default getRequestConfig(async () => {
   } else if (locale === 'en') {
     messages = (await import('../../messages/en.json')).default;
   } else {
-    messages = (await import('../../messages/pt.json')).default;
+    messages = (await import('../../messages/de.json')).default;
   }
 
   return {

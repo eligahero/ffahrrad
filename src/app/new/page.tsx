@@ -1,9 +1,20 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import ProductCard from '@/components/shop/ProductCard';
 import { getCachedNewArrivals } from '@/lib/cache';
 
 export const revalidate = 3600;
+
+const storeName = process.env.NEXT_PUBLIC_STORE_NAME || 'Fahrrad Franke';
+
+export const metadata: Metadata = {
+  title: `Neue Fahrräder & E-Bikes 2026 | ${storeName}`,
+  description: 'Die neuesten Modelle 2026: E-Bikes, Mountainbikes, Gravelbikes und Trekkingräder frisch eingetroffen bei Fahrrad Franke.',
+  alternates: {
+    canonical: '/new',
+  },
+};
 
 export default async function NewArrivalsPage() {
   const t = await getTranslations('NewArrivals');

@@ -824,15 +824,15 @@ export default function ShippingSimulator({ productsData }: ShippingSimulatorPro
           <div className={`${activeProduct ? 'lg:col-span-7' : 'lg:col-span-12 max-w-2xl mx-auto'} space-y-6 transition-all duration-300`}>
 
             <div>
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-950/80 border border-red-500/40 text-white font-extrabold text-[11px] uppercase tracking-wider mb-2 shadow-sm">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-950/80 border border-orange-500/40 text-white font-extrabold text-[11px] uppercase tracking-wider mb-2 shadow-sm">
                 <span>🚛</span>
-                <span className="text-white font-bold tracking-wide">Calculador de Frete Calibrado Silva Dias</span>
+                <span className="text-white font-bold tracking-wide">Fahrrad Franke Versand- &amp; Lieferrechner</span>
               </div>
               <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-                Simulador de Envio & Logística
+                Versand- &amp; Lieferkosten berechnen
               </h2>
               <p className="text-stone-300 text-sm mt-2 leading-relaxed">
-                Consulte as tarifas e condições de entrega direta para paletes, recuperadores e climatizadores em Portugal Continental e destinos internacionais com camião plataforma.
+                Prüfen Sie Lieferzeiten und Versandkonditionen für E-Bikes, Fahrräder und Zubehör in Deutschland und Europa – montiert &amp; fahrbereit geliefert.
               </p>
             </div>
 
@@ -1058,7 +1058,7 @@ export default function ShippingSimulator({ productsData }: ShippingSimulatorPro
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <div className="w-9 h-9 rounded-lg bg-stone-800 shrink-0 relative overflow-hidden flex items-center justify-center">
                                   {p.image ? (
-                                    <Image src={p.image} alt="" fill unoptimized={p.image.startsWith('http')} className="object-contain p-0.5" />
+                                    <Image src={p.image} alt={p.title || 'Produkt'} fill unoptimized={p.image.startsWith('http')} className="object-contain p-0.5" />
                                   ) : (
                                     <span className="text-sm">
                                       {activeCategory === 'pallets' ? '🪵' : activeCategory === 'fireplaces' ? '🔥' : '❄️'}

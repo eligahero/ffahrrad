@@ -16,12 +16,18 @@ if (redisUrl && redisToken) {
   });
 }
 
+// Legitimate search engine & AI search crawlers that must never receive HTTP 429 during indexing
+const SEARCH_BOT_UA = /googlebot|bingbot|applebot|duckduckbot|oai-searchbot|perplexitybot|chatgpt-user/i;
+
 export async function middleware(request: NextRequest) {
   const isPrefetch = request.headers.get('purpose') === 'prefetch' || request.headers.get('x-middleware-prefetch') === '1';
-  const isAdminRoute = request.nextUrl.pathname.startsWith('/admin');
+  const pathname = request.nextUrl.pathname;
+  const isAdminRoute = pathname.startsWith('/admin');
+  const userAgent = request.headers.get('user-agent') || '';
+  const isSearchBot = SEARCH_BOT_UA.test(userAgent);
 
-  // 1. Rate Limiting Check (Protection anti-DDoS / Brute force sur routes publiques)
-  if (ratelimit && !isAdminRoute && !isPrefetch) {
+  // 1. Rate Limiting Check (Protection anti-DDoS / Brute force sur routes publiques, hors crawlers SEO)
+  if (ratelimit && !isAdminRoute && !isPrefetch && !isSearchBot) {
     // Get IP address from headers (Vercel sets x-forwarded-for)
     const forwardedFor = request.headers.get('x-forwarded-for');
     const ip = forwardedFor ? forwardedFor.split(',')[0].trim() : (request as any).ip ?? '127.0.0.1';
@@ -62,8 +68,20 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 2. Update Supabase session
-  const response = await updateSession(request)
+  // 2. Update Supabase session only when needed (authenticated users or protected routes)
+  // Avoids adding Supabase auth round-trip latency (TTFB) on anonymous public & crawler requests.
+  const hasSupabaseCookie = request.cookies.getAll().some(c => c.name.startsWith('sb-'));
+  const needsAuthMiddleware =
+    hasSupabaseCookie ||
+    isAdminRoute ||
+    pathname.startsWith('/account') ||
+    pathname.startsWith('/checkout') ||
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/api');
+
+  const response = needsAuthMiddleware
+    ? await updateSession(request)
+    : NextResponse.next({ request });
 
   // Custom route protection logic
   // For example, redirect unauthenticated users away from /account

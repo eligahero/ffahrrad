@@ -2,7 +2,9 @@ import { MetadataRoute } from 'next';
 import { getCachedSettings } from '@/lib/cache';
 import { SITE_URL } from '@/lib/site';
 
-// Aggressive bots and scrapers that waste Serverless Active CPU quota
+// Aggressive scrapers and AI *training* crawlers that waste Serverless Active CPU quota.
+// AI *search/answer* bots (OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot, Google-Extended)
+// are intentionally NOT blocked so products can be cited in ChatGPT / Perplexity / Gemini answers.
 const BLOCKED_SCRAPERS = [
   'AhrefsBot',
   'SemrushBot',
@@ -11,13 +13,10 @@ const BLOCKED_SCRAPERS = [
   'PetalBot',
   'Bytespider',
   'GPTBot',
-  'ChatGPT-User',
   'CCBot',
   'anthropic-ai',
   'ClaudeBot',
-  'Claude-Web',
   'Baiduspider',
-  'YandexBot',
   'Sogou',
   'Barkrowler',
   'BLEXBot',
@@ -34,7 +33,12 @@ const DEFAULT_DISALLOW_PATTERNS = [
   '/checkout/*',
   '/api/',
   '/api/*',
-  '/_next/',
+  '/cart',
+  '/wishlist',
+  '/compare',
+  '/login',
+  '/order-tracking',
+  '/preview',
   '/search',
   '/search/*',
   '/*?*',
@@ -82,7 +86,8 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 
   const standardRule = {
     userAgent: '*',
-    allow: ['/', '/shop', '/blog', '/produto/*'],
+    // /_next/ (JS, CSS, optimized images) MUST stay crawlable so Google can render pages and index images.
+    allow: ['/', '/_next/static/', '/_next/image'],
     disallow: disallowPaths,
     ...(crawlDelay && !isNaN(crawlDelay) ? { crawlDelay } : {}),
   };

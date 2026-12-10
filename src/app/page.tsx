@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import MergedHeroSlider from '@/components/home/MergedHeroSlider';
 import Newsletter from '@/components/home/Newsletter';
 import PromoBanners from '@/components/home/PromoBanners';
@@ -12,6 +13,12 @@ import { getCachedSettings, getCachedHomepageData } from '@/lib/cache';
 
 // Multi-Level Caching (Anti-Fluid CPU Rule #3): ISR 1-hour revalidation
 export const revalidate = 3600;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: '/',
+  },
+};
 
 export default async function Home() {
   const [settings, homepageData] = await Promise.all([

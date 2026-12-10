@@ -11,7 +11,7 @@ import { safeJsonLd } from '@/lib/security';
 import { Metadata } from 'next';
 
 import { getCachedProductBySlug, getCachedSettings, getCachedRelatedProducts, getCachedDefaultShippingRate } from '@/lib/cache';
-import { getCategoryCanonicalPath } from '@/lib/categories';
+import { getCategoryCanonicalPath, getCachedAllCategories } from '@/lib/categories';
 import { SITE_URL } from '@/lib/site';
 import Image from "next/image";
 
@@ -28,12 +28,33 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     };
   }
 
+  const plainDescription = (product.shortDescription || product.description || '')
+    .replace(/<[^>]*>?/gm, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  const metaDescription = product.metaDescription || plainDescription.substring(0, 158);
+  const metaTitle = product.metaTitle ? product.metaTitle : `${product.title} | ${storeName}`;
+  const ogImages = (product.images || []).slice(0, 4).map((url: string) => ({ url, alt: product.title }));
+
   return {
-    title: product.metaTitle ? product.metaTitle : `${product.title} | ${storeName}`,
-    description: product.metaDescription || (product.shortDescription ? product.shortDescription.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ').substring(0, 160) : '') || (product.description ? product.description.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ').substring(0, 160) : ''),
+    title: metaTitle,
+    description: metaDescription,
     alternates: {
       canonical: `/produto/${product.slug}`,
-    }
+    },
+    openGraph: {
+      title: metaTitle,
+      description: metaDescription,
+      url: `${SITE_URL}/produto/${product.slug}`,
+      siteName: storeName,
+      locale: 'de_DE',
+      type: 'website',
+      ...(ogImages.length ? { images: ogImages } : {}),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: metaTitle,
+      description: metaDescription,
+      ...(ogImages.length ? { images: [ogImages[0].url] } : {}),
+    },
   };
 }
 
@@ -69,9 +90,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   // Lowest shipping rate for DE (cached Anti-CPU/Anti-Egress)
   const lowestShippingRate = await getCachedDefaultShippingRate();
 
-  // Canonical category path for SEO
+  // Canonical category path for SEO (needs the full category record incl. parentId to build /parent/child)
   const primaryCat = (product as any).categories?.[0];
-  const primaryCatPath = primaryCat ? await getCategoryCanonicalPath(primaryCat.id) : null;
+  const allCategories = primaryCat ? await getCachedAllCategories() : [];
+  const primaryCatRecord = primaryCat ? allCategories.find(c => c.id === primaryCat.id) : null;
+  const primaryCatPath = primaryCatRecord ? await getCategoryCanonicalPath(primaryCatRecord, allCategories) : null;
 
   // Check if logged in
   const supabase = await createClient();
@@ -85,60 +108,96 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ? reviews.reduce((acc: number, curr: any) => acc + curr.rating, 0) / reviews.length
     : 0;
 
+  const variations = Array.isArray((product as any).variations) ? (product as any).variations : [];
+  const variationPrices = variations
+    .map((v: any) => parseFloat(v.price))
+    .filter((p: number) => !isNaN(p) && p > 0);
+  const hasMultiplePrices = variationPrices.length > 1 && Math.min(...variationPrices) < Math.max(...variationPrices);
+  const priceValidUntil = new Date(new Date().getFullYear() + 1, 11, 31).toISOString().split('T')[0];
+
+  const baseOfferDetails: any = {
+    url: `${SITE_URL}/produto/${product.slug}`,
+    priceCurrency: 'EUR',
+    priceValidUntil,
+    itemCondition: 'https://schema.org/NewCondition',
+    availability: product.stock && product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    seller: {
+      '@type': 'Organization',
+      name: storeName
+    },
+    hasMerchantReturnPolicy: {
+      '@type': 'MerchantReturnPolicy',
+      applicableCountry: ['DE', 'AT', 'CH'],
+      returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+      merchantReturnDays: 30,
+      returnMethod: 'https://schema.org/ReturnByMail',
+      returnFees: 'https://schema.org/FreeReturn'
+    },
+    shippingDetails: {
+      '@type': 'OfferShippingDetails',
+      shippingRate: {
+        '@type': 'MonetaryAmount',
+        value: lowestShippingRate,
+        currency: 'EUR'
+      },
+      shippingDestination: [
+        { '@type': 'DefinedRegion', addressCountry: 'DE' },
+        { '@type': 'DefinedRegion', addressCountry: 'AT' },
+        { '@type': 'DefinedRegion', addressCountry: 'CH' }
+      ],
+      deliveryTime: {
+        '@type': 'ShippingDeliveryTime',
+        handlingTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 0,
+          maxValue: 1,
+          unitCode: 'd'
+        },
+        transitTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 3,
+          maxValue: 5,
+          unitCode: 'd'
+        }
+      }
+    }
+  };
+
+  if (product.compareAtPrice && product.compareAtPrice > product.price) {
+    baseOfferDetails.priceSpecification = [
+      {
+        '@type': 'UnitPriceSpecification',
+        priceType: 'https://schema.org/StrikethroughPrice',
+        price: Number(product.compareAtPrice).toFixed(2),
+        priceCurrency: 'EUR',
+      },
+    ];
+  }
+
+  const schemaOffers = hasMultiplePrices
+    ? {
+        '@type': 'AggregateOffer',
+        lowPrice: Math.min(...variationPrices).toFixed(2),
+        highPrice: Math.max(...variationPrices).toFixed(2),
+        offerCount: variationPrices.length,
+        ...baseOfferDetails,
+      }
+    : {
+        '@type': 'Offer',
+        price: Number(product.price).toFixed(2),
+        ...baseOfferDetails,
+      };
+
   const schemaJson: any = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.title,
     image: product.images || [],
-    description: (product.description ? product.description.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ') : undefined) || (product.shortDescription ? product.shortDescription.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ') : undefined),
-    sku: product.id.split('-')[0].toUpperCase(),
-    offers: {
-      '@type': 'Offer',
-      url: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://ffahrrad.de'}/produto/${product.slug}`,
-      priceCurrency: 'EUR',
-      price: product.price,
-      itemCondition: 'https://schema.org/NewCondition',
-      availability: product.stock && product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      seller: {
-        '@type': 'Organization',
-        name: storeName
-      },
-      hasMerchantReturnPolicy: {
-        '@type': 'MerchantReturnPolicy',
-        applicableCountry: 'DE',
-        returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
-        merchantReturnDays: 30,
-        returnMethod: 'https://schema.org/ReturnByMail',
-        returnFees: 'https://schema.org/FreeReturn'
-      },
-      shippingDetails: {
-        '@type': 'OfferShippingDetails',
-        shippingRate: {
-          '@type': 'MonetaryAmount',
-          value: lowestShippingRate,
-          currency: 'EUR'
-        },
-        shippingDestination: {
-          '@type': 'DefinedRegion',
-          addressCountry: 'DE'
-        },
-        deliveryTime: {
-          '@type': 'ShippingDeliveryTime',
-          handlingTime: {
-            '@type': 'QuantitativeValue',
-            minValue: 0,
-            maxValue: 1,
-            unitCode: 'd'
-          },
-          transitTime: {
-            '@type': 'QuantitativeValue',
-            minValue: 3,
-            maxValue: 5,
-            unitCode: 'd'
-          }
-        }
-      }
-    }
+    description: ((product.shortDescription || product.description || '').replace(/<[^>]*>?/gm, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 500)) || undefined,
+    sku: (product as any).sku || product.id.split('-')[0].toUpperCase(),
+    ...((product as any).mpn ? { mpn: (product as any).mpn } : {}),
+    url: `${SITE_URL}/produto/${product.slug}`,
+    offers: schemaOffers,
   };
 
   if (reviews.length > 0) {

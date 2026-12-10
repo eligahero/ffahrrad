@@ -6,6 +6,7 @@ import ShopPagination from '@/components/shop/ShopPagination';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { CARD_PRODUCT_SELECT, getCachedSettings, getCachedShopFilterMetadata } from '@/lib/cache';
+import { getCategoryCanonicalPath, getCachedAllCategories } from '@/lib/categories';
 
 const isUuid = (str: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str);
@@ -17,7 +18,7 @@ export async function generateMetadata({
 }) {
   const params = await searchParams;
   const settings = await getCachedSettings();
-  const storeName = settings.STORE_NAME || process.env.NEXT_PUBLIC_STORE_NAME || "Lenha & Carvao Silva Dias";
+  const storeName = settings.STORE_NAME || process.env.NEXT_PUBLIC_STORE_NAME || "Fahrrad Franke";
   
   // Extract category
   const categoryParams = params.category;
@@ -36,19 +37,24 @@ export async function generateMetadata({
     });
     
     if (category) {
+      // Canonical always points to the clean hierarchical category URL (e.g. /fahrrad/e-bike),
+      // never to the parameterised /shop?category=… duplicate.
+      const allCats = await getCachedAllCategories();
+      const catRecord = allCats.find(c => c.id === category.id);
+      const canonicalPath = catRecord ? await getCategoryCanonicalPath(catRecord, allCats) : null;
       return {
         title: category.metaTitle ? category.metaTitle : `${category.name} | ${storeName}`,
-        description: category.metaDescription || `Kaufen Sie ${category.name} günstig online bei ${storeName}.`,
+        description: category.metaDescription || `${category.name} online kaufen bei ${storeName} ✓ Montiert & fahrbereit ✓ 30 Tage Rückgabe ✓ Schneller Versand.`,
         alternates: {
-          canonical: `/shop?category=${category.slug}`,
+          canonical: canonicalPath || `/shop?category=${category.slug}`,
         },
       };
     }
   }
 
   return {
-    title: `Shop | ${storeName}`,
-    description: 'Entdecken Sie unser großes Sortiment an Kaminöfen, Pelletöfen, Brennholz und Holzbriketts.',
+    title: `Fahrräder & E-Bikes online kaufen – Shop | ${storeName}`,
+    description: 'Alle Fahrräder im Überblick: E-Bikes, Mountainbikes, Gravel-, Trekking- & Cityräder, Kinderräder und Zubehör – montiert & fahrbereit geliefert.',
     alternates: {
       canonical: '/shop',
     },

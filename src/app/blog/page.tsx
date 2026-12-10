@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import prisma from '@/lib/prisma';
 import BlogSidebar from '@/components/blog/BlogSidebar';
@@ -5,6 +6,16 @@ import { getRecentComments } from '@/actions/blog';
 import { getTranslations, getLocale } from 'next-intl/server';
 import { CARD_ARTICLE_SELECT } from '@/lib/cache';
 import Image from "next/image";
+
+const storeName = process.env.NEXT_PUBLIC_STORE_NAME || 'Fahrrad Franke';
+
+export const metadata: Metadata = {
+  title: `Fahrrad-Ratgeber: Tipps, Tests & Kaufberatung | ${storeName}`,
+  description: 'Expertenwissen rund um E-Bikes, Mountainbikes, Rahmengrößen, Akku-Pflege und Fahrradwartung.',
+  alternates: {
+    canonical: '/blog',
+  },
+};
 
 export default async function BlogIndexPage({
   searchParams,

@@ -29,7 +29,7 @@ const DEFAULT_SLIDES: HeroSlide[] = [
     primaryCtaText: 'Fahrräder entdecken',
     primaryCtaLink: '/shop',
     secondaryCtaText: 'Top E-Bike Bestseller',
-    secondaryCtaLink: '/shop?category=e-bike',
+    secondaryCtaLink: '/fahrrad/e-bike',
     tags: 'BOSCH SMART SYSTEM · SHIMANO · 2 JAHRE GARANTIE',
   },
   {
@@ -40,7 +40,7 @@ const DEFAULT_SLIDES: HeroSlide[] = [
     titleGold: 'JEDER TRAIL.',
     description: 'Bis zu 85 Nm Drehmoment und 750 Wh Akkukapazität für steilste Anstiege und ausgedehnte Touren ohne Reichweitenangst.',
     primaryCtaText: 'E-Bikes ansehen',
-    primaryCtaLink: '/shop?category=e-bike',
+    primaryCtaLink: '/fahrrad/e-bike',
     secondaryCtaText: 'Kaufberatung & Kontakt',
     secondaryCtaLink: '/contact',
     tags: '85 NM DREHMOMENT · 750 WH AKKU · FAHRBEREIT GELIEFERT',
@@ -53,9 +53,9 @@ const DEFAULT_SLIDES: HeroSlide[] = [
     titleGold: 'MAXIMALE KONTROLLE.',
     description: 'Leichte Rahmen, präzise Schaltungen und robuste 29-Zoll-Bereifung für Straße, Schotter und anspruchsvolle Singletrails.',
     primaryCtaText: 'Gravel & MTB entdecken',
-    primaryCtaLink: '/shop?category=mountainbike',
+    primaryCtaLink: '/fahrrad/mountainbike',
     secondaryCtaText: 'Zubehör & Helme',
-    secondaryCtaLink: '/shop?category=zubehoer',
+    secondaryCtaLink: '/fahrrad/fahrradzubehoer',
     tags: 'SHIMANO DEORE · 29 ZOLL LAUFRÄDER · TIEFPREISGARANTIE',
   },
 ];
@@ -170,7 +170,7 @@ export default function MergedHeroSlider({ config }: MergedHeroSliderProps) {
                   isActive ? 'scale-105' : 'scale-100'
                 }`}
                 sizes="100vw"
-                quality={90}
+                quality={75}
               />
               {/* Overlays removed per user request for direct visual analysis */}
             </div>
@@ -189,15 +189,20 @@ export default function MergedHeroSlider({ config }: MergedHeroSliderProps) {
             </span>
           </div>
 
+          {/* Fixed semantic H1 for SEO (stable German primary keywords independent of active slide) */}
+          <h1 className="sr-only">
+            Fahrrad Franke – E-Bikes, Mountainbikes, Gravel- &amp; Trekkingräder online kaufen
+          </h1>
+
           {/* Impact Headline (Resized to fit long German words like GESCHWINDIGKEIT without breaking) */}
-          <h1 className="font-black italic tracking-tight uppercase leading-[0.98] text-3xl sm:text-5xl md:text-5xl lg:text-6xl xl:text-[64px] drop-shadow-[0_4px_22px_rgba(0,0,0,0.95)]">
+          <p className="font-black italic tracking-tight uppercase leading-[0.98] text-3xl sm:text-5xl md:text-5xl lg:text-6xl xl:text-[64px] drop-shadow-[0_4px_22px_rgba(0,0,0,0.95)]" aria-live="polite">
             <span className="block text-white transition-all duration-700 transform break-normal hyphens-none">
               {activeSlide.titleWhite}
             </span>
             <span className="block text-[#F59E0B] transition-all duration-700 transform break-normal hyphens-none">
               {activeSlide.titleGold}
             </span>
-          </h1>
+          </p>
 
           {/* Subtitle / Description */}
           <p className="mt-2.5 sm:mt-3.5 text-stone-100 text-xs sm:text-sm md:text-base max-w-xl font-normal leading-relaxed drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
