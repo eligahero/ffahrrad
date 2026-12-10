@@ -141,14 +141,15 @@ export default function ShippingCalculatorModal() {
 
   return (
     <>
-      {/* Floating Trigger Button (Bottom-Left, harmonized with dark navy header & amber accent) */}
+      {/* Floating Trigger Button (Bottom-Right, right above ChatWidget, leaving bottom-left free for Cookie Banner) */}
       <button
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Versandkosten berechnen"
-        className="fixed bottom-24 lg:bottom-6 left-4 sm:left-6 z-40 group flex items-center gap-2.5 pl-3.5 pr-4 py-2.5 sm:py-3 rounded-full bg-[#0F1B2A]/95 hover:bg-[#182535] text-white border border-white/15 backdrop-blur-md shadow-xl shadow-black/25 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
+        title="Versandkosten berechnen"
+        className="fixed bottom-[164px] lg:bottom-[92px] right-6 z-40 group flex items-center gap-2 pl-2.5 pr-3.5 h-12 rounded-full bg-[#0F1B2A]/95 hover:bg-[#182535] text-white border border-white/15 backdrop-blur-md shadow-xl shadow-black/25 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
       >
-        <span className="w-7 h-7 rounded-full bg-[#F28611]/20 text-[#F59E0B] group-hover:bg-[#F28611] group-hover:text-white flex items-center justify-center transition-colors">
+        <span className="w-7 h-7 rounded-full bg-[#F28611]/20 text-[#F59E0B] group-hover:bg-[#F28611] group-hover:text-white flex items-center justify-center transition-colors shrink-0">
           <svg
             className="w-4 h-4"
             viewBox="0 0 24 24"
@@ -166,8 +167,8 @@ export default function ShippingCalculatorModal() {
             <circle cx="7" cy="18" r="2" />
           </svg>
         </span>
-        <span className="text-xs sm:text-[13px] font-bold tracking-wide whitespace-nowrap">
-          Versandkosten
+        <span className="text-xs font-bold tracking-wide whitespace-nowrap">
+          Versand
         </span>
       </button>
 

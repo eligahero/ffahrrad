@@ -337,6 +337,7 @@ export const getCachedHomepageData = unstable_cache(
       discountLabel: p.discountLabel || (p.compareAtPrice && p.compareAtPrice > p.price ? `-${Math.round(((p.compareAtPrice - p.price) / p.compareAtPrice) * 100)}%` : null),
       categorySlug: p.categories[0]?.slug || '',
       categoryName: p.categories[0]?.name || '',
+      brandName: p.brand?.name || '',
       categories: p.categories.map(c => ({ name: c.name, slug: c.slug || '' })),
       allCategories: p.categories.map(c => `${c.name} ${c.slug}`).join(' '),
       type: p.type,
@@ -434,9 +435,17 @@ export const getCachedHomepageData = unstable_cache(
         };
       });
 
+    const scooterProducts = formattedProducts.filter((p) =>
+      p.categories.some((c) => {
+        const s = (c.slug || '').toLowerCase();
+        return s.includes('scooter') || s.includes('roller');
+      })
+    );
+
     return {
       formattedProducts,
       promoProducts,
+      scooterProducts,
       simulatorProducts,
       heroShowcaseProducts,
     };

@@ -9,9 +9,10 @@ import ProductGridEditor from '@/components/admin/settings/ProductGridEditor';
 import PromoBannersEditor from '@/components/admin/settings/PromoBannersEditor';
 import LatestBlogsEditor from '@/components/admin/settings/LatestBlogsEditor';
 import FullWidthBannerEditor from '@/components/admin/settings/FullWidthBannerEditor';
+import ElektroscooterEditor from '@/components/admin/settings/ElektroscooterEditor';
 import Cookies from 'js-cookie';
 
-export type SectionType = 'Hero' | 'BestDeals' | 'BestSeller' | 'LatestBlogs' | 'Newsletter' | 'PromoBanners' | 'ProductGrid' | 'FullWidthBanner' | 'FeaturedProductTabs' | 'ShippingSimulator' | 'HeatingGuideBlogs';
+export type SectionType = 'Hero' | 'BestDeals' | 'BestSeller' | 'LatestBlogs' | 'Newsletter' | 'PromoBanners' | 'ProductGrid' | 'FullWidthBanner' | 'FeaturedProductTabs' | 'ShippingSimulator' | 'HeatingGuideBlogs' | 'Elektroscooter';
 
 export interface SectionConfig {
   id: string;
@@ -23,9 +24,9 @@ export interface SectionConfig {
 
 const DEFAULT_SECTIONS: SectionConfig[] = [
   { id: 'sec_1', type: 'Hero', name: 'Main Header (Hero)', enabled: true, settings: {} },
-  { id: 'sec_featured', type: 'FeaturedProductTabs', name: 'Produtos em Destaque', enabled: true, settings: { title: "Produtos em Destaque" } },
-  { id: 'sec_shipping', type: 'ShippingSimulator', name: 'Simulador de Envio de Paletes', enabled: true, settings: {} },
-  { id: 'sec_blogs', type: 'HeatingGuideBlogs', name: 'Dicas & Artigos - Guia de Aquecimento', enabled: true, settings: { title: "Dicas & Artigos" } },
+  { id: 'sec_featured', type: 'FeaturedProductTabs', name: 'Ausgewählte Fahrräder', enabled: true, settings: { title: "Ausgewählte Fahrräder" } },
+  { id: 'sec_scooters', type: 'Elektroscooter', name: 'Elektroscooter nach Marken', enabled: true, settings: { eyebrow: 'E-MOBILITÄT & URBAN', title: 'Elektroscooter nach Marken', brands: ['SEGWAY', 'XIAOMI'] } },
+  { id: 'sec_blogs', type: 'HeatingGuideBlogs', name: 'Fahrrad-Ratgeber', enabled: true, settings: { title: "Fahrrad-Ratgeber" } },
   { id: 'sec_newsletter', type: 'Newsletter', name: 'Newsletter Subscription', enabled: true, settings: {} }
 ];
 
@@ -186,6 +187,13 @@ export default function LandingForm({ initialSettings, categories }: { initialSe
       newSec.settings = { title: "New Deals", countdown: '2026-12-31T23:59:59', filterType: 'ON_SALE', categoryId: '' };
     } else if (type === 'BestSeller') {
       newSec.settings = { title: "New Selection", filterType: 'POPULAR', categoryId: '' };
+    } else if (type === 'Elektroscooter') {
+      newSec.name = 'Elektroscooter nach Marken';
+      newSec.settings = {
+        eyebrow: 'E-MOBILITÄT & URBAN',
+        title: 'Elektroscooter nach Marken',
+        brands: ['SEGWAY', 'XIAOMI'],
+      };
     } else if (type === 'ProductGrid') {
       newSec.settings = { 
         title: "Ride-on Mowers", 
@@ -223,6 +231,15 @@ export default function LandingForm({ initialSettings, categories }: { initialSe
           allProducts={allProducts}
           handleUpload={handleUpload}
           goBack={() => setEditingId(null)}
+        />
+      );
+    }
+
+    if (section.type === 'Elektroscooter') {
+      return (
+        <ElektroscooterEditor
+          section={section}
+          updateSectionSettings={updateSectionSettings}
         />
       );
     }
@@ -407,6 +424,10 @@ export default function LandingForm({ initialSettings, categories }: { initialSe
                   <button onClick={() => addSection('FullWidthBanner')} className="border rounded bg-gray-50 hover:bg-gray-100 p-1.5 text-center text-[10px] flex flex-col items-center gap-1 transition text-gray-600 hover:text-gray-900 hover:border-gray-300">
                     <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM3 9h18M3 15h18" /></svg>
                     Large Banner
+                  </button>
+                  <button onClick={() => addSection('Elektroscooter')} className="border rounded bg-orange-50 hover:bg-orange-100 border-orange-200 p-1.5 text-center text-[10px] flex flex-col items-center gap-1 transition text-orange-700 hover:text-orange-900 font-semibold">
+                    <span className="text-base leading-5">🛴</span>
+                    E-Scooter
                   </button>
                 </div>
               </div>

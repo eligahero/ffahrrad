@@ -6,6 +6,7 @@ import FullWidthBanner from '@/components/home/FullWidthBanner';
 import TrustBar from '@/components/home/TrustBar';
 import CategoryExplorer from '@/components/home/CategoryExplorer';
 import FeaturedProductTabs from '@/components/home/FeaturedProductTabs';
+import ElektroscooterSection from '@/components/home/ElektroscooterSection';
 import HeatingGuideBlogs from '@/components/home/HeatingGuideBlogs';
 import { SectionConfig } from '@/app/admin/(dashboard)/landing/LandingForm';
 import { getCachedSettings, getCachedHomepageData } from '@/lib/cache';
@@ -25,7 +26,7 @@ export default async function Home() {
     getCachedHomepageData(),
   ]);
 
-  const { promoProducts } = homepageData;
+  const { promoProducts, scooterProducts } = homepageData;
 
   let layout: SectionConfig[] = [];
   try {
@@ -35,6 +36,7 @@ export default async function Home() {
       layout = [
         { id: 'sec_1', type: 'Hero', name: 'Hero', enabled: true, settings: {} },
         { id: 'sec_featured', type: 'FeaturedProductTabs', name: 'Ausgewählte Fahrräder', enabled: true, settings: {} },
+        { id: 'sec_scooters', type: 'Elektroscooter', name: 'Elektroscooter nach Marken', enabled: true, settings: { eyebrow: 'E-MOBILITÄT & URBAN', title: 'Elektroscooter nach Marken', brands: ['SEGWAY', 'XIAOMI'] } },
         { id: 'sec_blogs', type: 'HeatingGuideBlogs', name: 'Fahrrad-Ratgeber', enabled: true, settings: {} },
         { id: 'sec_newsletter', type: 'Newsletter', name: 'Newsletter', enabled: true, settings: {} }
       ];
@@ -57,6 +59,14 @@ export default async function Home() {
       case 'BestDeals':
       case 'ProductGrid':
         return <FeaturedProductTabs key={section.id} initialProducts={promoProducts} />;
+      case 'Elektroscooter':
+        return (
+          <ElektroscooterSection
+            key={section.id}
+            products={scooterProducts || []}
+            config={section.settings}
+          />
+        );
       case 'ShippingSimulator':
       case 'BestSeller':
         // Replaced by the global floating ShippingCalculatorModal button
@@ -75,11 +85,27 @@ export default async function Home() {
     }
   };
 
-  const activeSections = layout.filter(s => s.enabled);
+  const hasExplicitScooterSection = layout.some((s) => s.type === 'Elektroscooter');
+  const activeSections = layout.filter((s) => s.enabled);
 
   return (
     <main className="min-h-screen bg-stone-50 text-stone-900 selection:bg-orange-500 selection:text-white">
-      {activeSections.map(renderSection)}
+      {activeSections.map((section) => {
+        const rendered = renderSection(section);
+        // If HOMEPAGE_LAYOUT in DB predates the Elektroscooter section, auto-render it right after FeaturedProductTabs
+        if (!hasExplicitScooterSection && section.type === 'FeaturedProductTabs') {
+          return (
+            <div key={`${section.id}_with_scooters`}>
+              {rendered}
+              <ElektroscooterSection
+                products={scooterProducts || []}
+                config={{ eyebrow: 'E-MOBILITÄT & URBAN', title: 'Elektroscooter nach Marken', brands: ['SEGWAY', 'XIAOMI'] }}
+              />
+            </div>
+          );
+        }
+        return rendered;
+      })}
     </main>
   );
 }

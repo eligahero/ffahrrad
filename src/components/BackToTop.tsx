@@ -38,7 +38,7 @@ export default function BackToTop() {
       onClick={scrollToTop}
       aria-label="Nach oben scrollen"
       title="Nach oben"
-      className="fixed bottom-44 lg:bottom-24 right-6 z-40 group w-12 h-12 rounded-full bg-[#0F1B2A]/90 hover:bg-[#F28611] text-[#F59E0B] hover:text-white border border-white/15 backdrop-blur-md shadow-xl shadow-black/25 transition-all duration-300 ease-out hover:scale-110 active:scale-95 flex items-center justify-center cursor-pointer"
+      className="fixed bottom-[224px] lg:bottom-[152px] right-6 z-40 group w-12 h-12 rounded-full bg-[#0F1B2A]/90 hover:bg-[#F28611] text-[#F59E0B] hover:text-white border border-white/15 backdrop-blur-md shadow-xl shadow-black/25 transition-all duration-300 ease-out hover:scale-110 active:scale-95 flex items-center justify-center cursor-pointer"
     >
       {/* Subtle scroll progress ring */}
       <svg

@@ -1,5 +1,6 @@
 import ThermalHero from '@/components/home/ThermalHero';
 import FeaturedProductTabs from '@/components/home/FeaturedProductTabs';
+import ElektroscooterSection from '@/components/home/ElektroscooterSection';
 import ShippingSimulator from '@/components/home/ShippingSimulator';
 import HeatingGuideBlogs from '@/components/home/HeatingGuideBlogs';
 import TrustBar from '@/components/home/TrustBar';
@@ -80,6 +81,7 @@ export default async function PreviewPage() {
       discountLabel: p.discountLabel || (p.compareAtPrice && p.compareAtPrice > p.price ? `-${Math.round(((p.compareAtPrice - p.price) / p.compareAtPrice) * 100)}%` : null),
       categorySlug: p.categories[0]?.slug || '',
       categoryName: p.categories[0]?.name || '',
+      brandName: p.brand?.name || '',
       allCategories: p.categories.map(c => `${c.name} ${c.slug}`).join(' ')
     }));
 
@@ -186,6 +188,17 @@ export default async function PreviewPage() {
         break;
       case 'FeaturedProductTabs':
         content = <FeaturedProductTabs initialProducts={promoProducts} />;
+        break;
+      case 'Elektroscooter':
+        content = (
+          <ElektroscooterSection
+            products={formattedProducts.filter((p) =>
+              (p.allCategories || '').toLowerCase().includes('scooter') ||
+              (p.allCategories || '').toLowerCase().includes('roller')
+            )}
+            config={section.settings}
+          />
+        );
         break;
       case 'ShippingSimulator':
         content = <ShippingSimulator productsData={simulatorProducts} />;
