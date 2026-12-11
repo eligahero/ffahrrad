@@ -175,46 +175,51 @@ export default function ShippingCalculatorModal() {
       {/* Modal Overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in duration-150"
           onClick={() => setIsOpen(false)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="shipping-calc-title"
         >
           <div
-            className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden max-h-[92vh] flex flex-col"
+            className="w-full max-w-[680px] bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden max-h-[96vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-[#0B131E] via-[#0F1B2A] to-[#182535] px-5 sm:px-7 py-5 text-white flex items-center justify-between border-b border-white/10">
-              <div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#F59E0B]">
-                  <span>🚚</span> Fahrrad Franke Logistik
+            {/* Compact Modal Header */}
+            <div className="bg-gradient-to-r from-[#0B131E] via-[#0F1B2A] to-[#182535] px-4 sm:px-6 py-3 sm:py-3.5 text-white flex items-center justify-between border-b border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-full bg-[#F28611]/20 text-[#F59E0B] flex items-center justify-center text-base shrink-0">
+                  🚚
                 </span>
-                <h2 id="shipping-calc-title" className="text-lg sm:text-xl font-black tracking-tight mt-0.5">
-                  Versandkosten-Rechner
-                </h2>
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-bold uppercase tracking-widest text-[#F59E0B] leading-none">
+                    Fahrrad Franke Logistik
+                  </span>
+                  <h2 id="shipping-calc-title" className="text-base sm:text-lg font-black tracking-tight leading-tight mt-0.5 truncate">
+                    Versandkosten-Rechner
+                  </h2>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Schließen"
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white flex items-center justify-center transition cursor-pointer"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-stone-200 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
 
-            {/* Modal Body */}
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-              {/* 1. Parcel Category Selector */}
+            {/* Compact Modal Body (Fits on screen without scrolling on desktop/laptop) */}
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-3">
+              {/* 1. Parcel Category Selector (Inline compact pills) */}
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
                   1. Kategorie / Pakettyp wählen
                 </label>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-3 gap-2">
                   {CATEGORIES.map((cat) => {
                     const meta = PARCEL_CATEGORY_META[cat];
                     const active = category === cat;
@@ -223,14 +228,14 @@ export default function ShippingCalculatorModal() {
                         key={cat}
                         type="button"
                         onClick={() => handleCategoryChange(cat)}
-                        className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                        className={`px-2.5 py-2 rounded-xl border-2 text-left transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 ${
                           active
                             ? 'border-[#F28611] bg-orange-50/70 text-[#0B131E] shadow-xs'
                             : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:bg-stone-50'
                         }`}
                       >
-                        <span className="text-xl leading-none">{meta.icon}</span>
-                        <span className="text-xs sm:text-sm font-extrabold leading-tight">
+                        <span className="text-base sm:text-lg leading-none shrink-0">{meta.icon}</span>
+                        <span className="text-[11px] sm:text-xs font-extrabold leading-tight truncate">
                           {meta.label}
                         </span>
                       </button>
@@ -239,13 +244,13 @@ export default function ShippingCalculatorModal() {
                 </div>
               </div>
 
-              {/* 2. Product Picker OR Custom Order Value + Destination Country */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* 2. Destination Country + Order Value & Quantity */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Destination Country */}
                 <div>
                   <label
                     htmlFor="calc-country"
-                    className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5"
+                    className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1"
                   >
                     2. Zielland
                   </label>
@@ -253,7 +258,7 @@ export default function ShippingCalculatorModal() {
                     id="calc-country"
                     value={countryCode}
                     onChange={(e) => setCountryCode(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] focus:border-[#F28611] cursor-pointer"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs sm:text-sm font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] focus:border-[#F28611] cursor-pointer"
                   >
                     {countries.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -265,7 +270,7 @@ export default function ShippingCalculatorModal() {
 
                 {/* Order Value / Quantity */}
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
                     3. Warenwert (€) &amp; Menge
                   </label>
                   <div className="flex items-center gap-2">
@@ -278,13 +283,13 @@ export default function ShippingCalculatorModal() {
                         setSelectedProductId('');
                         setCustomValue(e.target.value);
                       }}
-                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611]"
+                      className="flex-1 px-3 py-2 rounded-xl border border-stone-300 text-xs sm:text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611]"
                     />
                     <select
                       aria-label="Menge"
                       value={quantity}
                       onChange={(e) => setQuantity(Number(e.target.value))}
-                      className="w-20 px-2.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] cursor-pointer"
+                      className="w-16 px-2 py-2 rounded-xl border border-stone-300 bg-white text-xs sm:text-sm font-bold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] cursor-pointer"
                     >
                       {[1, 2, 3, 4, 5].map((n) => (
                         <option key={n} value={n}>
@@ -298,7 +303,7 @@ export default function ShippingCalculatorModal() {
 
               {/* Optional Product Selector */}
               <div className="relative">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
                   Optional: Direkt ein Produkt aus „{PARCEL_CATEGORY_META[category].label}“ auswählen
                 </label>
                 <div className="relative">
@@ -316,7 +321,7 @@ export default function ShippingCalculatorModal() {
                         ? 'Produkte werden geladen...'
                         : `Produkt suchen (${categoryProducts.length} verfügbar)...`
                     }
-                    className="w-full px-3.5 py-2.5 pr-9 rounded-xl border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#F28611]"
+                    className="w-full px-3 py-2 pr-8 rounded-xl border border-stone-300 text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#F28611]"
                   />
                   {(selectedProduct || productSearch) && (
                     <button
@@ -327,7 +332,7 @@ export default function ShippingCalculatorModal() {
                         setIsProductListOpen(false);
                       }}
                       aria-label="Auswahl zurücksetzen"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer"
                     >
                       ✕
                     </button>
@@ -335,7 +340,7 @@ export default function ShippingCalculatorModal() {
                 </div>
 
                 {isProductListOpen && filteredProducts.length > 0 && (
-                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-stone-200 rounded-2xl shadow-xl max-h-52 overflow-y-auto z-30 divide-y divide-stone-100">
+                  <div className="absolute left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-xl max-h-44 overflow-y-auto z-30 divide-y divide-stone-100">
                     {filteredProducts.map((p) => (
                       <button
                         key={p.id}
@@ -345,20 +350,20 @@ export default function ShippingCalculatorModal() {
                           setProductSearch('');
                           setIsProductListOpen(false);
                         }}
-                        className="w-full text-left px-3 py-2.5 hover:bg-orange-50/70 flex items-center justify-between gap-3 transition cursor-pointer"
+                        className="w-full text-left px-3 py-2 hover:bg-orange-50/70 flex items-center justify-between gap-3 transition cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-lg bg-stone-100 shrink-0 relative overflow-hidden flex items-center justify-center">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-stone-100 shrink-0 relative overflow-hidden flex items-center justify-center">
                             {p.image ? (
                               <Image
                                 src={p.image}
                                 alt={p.title}
-                                width={36}
-                                height={36}
+                                width={32}
+                                height={32}
                                 className="w-full h-full object-contain p-0.5"
                               />
                             ) : (
-                              <span className="text-sm">{PARCEL_CATEGORY_META[category].icon}</span>
+                              <span className="text-xs">{PARCEL_CATEGORY_META[category].icon}</span>
                             )}
                           </div>
                           <span className="text-xs font-semibold text-stone-800 truncate">
@@ -372,31 +377,31 @@ export default function ShippingCalculatorModal() {
                 )}
               </div>
 
-              {/* Live Calculation Result */}
-              <div className="rounded-2xl bg-[#0F1B2A] text-white p-5 space-y-4 border border-white/10">
-                <div className="flex items-center justify-between text-xs text-stone-300 border-b border-white/10 pb-3">
-                  <span>
+              {/* Compact Live Calculation Result */}
+              <div className="rounded-2xl bg-[#0F1B2A] text-white p-3.5 sm:p-4 space-y-2.5 border border-white/10">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-stone-300 border-b border-white/10 pb-2">
+                  <span className="truncate">
                     {activeCountry.flag} <strong className="text-white">{activeCountry.name}</strong> ·{' '}
                     {PARCEL_CATEGORY_META[category].label}
                   </span>
-                  <span className="text-[#F59E0B] font-semibold">{result.carrier}</span>
+                  <span className="text-[#F59E0B] font-semibold shrink-0">{result.carrier}</span>
                 </div>
 
                 {/* Standard vs Express Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5">
                   {/* Standard */}
-                  <div className="rounded-xl bg-white/5 border border-white/10 p-4 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold uppercase tracking-wider text-stone-300">
+                  <div className="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-stone-300">
                         Standardversand
                       </span>
                       {result.isFreeStandard && (
-                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
                           Kostenlos
                         </span>
                       )}
                     </div>
-                    <div className="text-2xl font-black text-white my-1">
+                    <div className="text-xl sm:text-2xl font-black text-white my-0.5 leading-tight">
                       {result.isFreeStandard ? (
                         <span className="text-emerald-400">0,00 €</span>
                       ) : (
@@ -409,16 +414,16 @@ export default function ShippingCalculatorModal() {
                   </div>
 
                   {/* Express */}
-                  <div className="rounded-xl bg-[#F28611]/10 border border-[#F28611]/35 p-4 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
+                  <div className="rounded-xl bg-[#F28611]/10 border border-[#F28611]/35 p-3 flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#F59E0B]">
                         Expressversand
                       </span>
-                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-[#F28611]/25 text-[#F59E0B]">
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-[#F28611]/25 text-[#F59E0B]">
                         Priorität
                       </span>
                     </div>
-                    <div className="text-2xl font-black text-white my-1">
+                    <div className="text-xl sm:text-2xl font-black text-white my-0.5 leading-tight">
                       <Price amount={result.expressCost} />
                     </div>
                     <p className="text-[11px] text-stone-300">
@@ -427,12 +432,10 @@ export default function ShippingCalculatorModal() {
                   </div>
                 </div>
 
-                {/* Free shipping threshold hint (e.g. DE bikes < 150€) */}
+                {/* Free shipping threshold hint */}
                 {result.amountToFree > 0 && result.freeAbove !== null && (
-                  <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 px-3.5 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-2">
-                    <span>
-                      💡 Noch <strong className="text-white"><Price amount={result.amountToFree} /></strong> bis zum kostenlosen Standardversand (ab <Price amount={result.freeAbove} />)!
-                    </span>
+                  <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 px-3 py-2 text-[11px] text-amber-200">
+                    💡 Noch <strong className="text-white"><Price amount={result.amountToFree} /></strong> bis zum kostenlosen Standardversand (ab <Price amount={result.freeAbove} />)!
                   </div>
                 )}
 
@@ -448,7 +451,7 @@ export default function ShippingCalculatorModal() {
                     <Link
                       href={`/produto/${selectedProduct.slug}`}
                       onClick={() => setIsOpen(false)}
-                      className="px-4 py-2 rounded-xl bg-[#F28611] hover:bg-[#D97706] text-white font-bold transition shrink-0"
+                      className="px-3.5 py-1.5 rounded-xl bg-[#F28611] hover:bg-[#D97706] text-white font-bold transition shrink-0"
                     >
                       Zum Produkt &rarr;
                     </Link>
