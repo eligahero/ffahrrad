@@ -40,7 +40,7 @@ export async function GET(request: Request) {
 
     const settings = await getSettings();
     const receiverEmail = settings.CONTACT_RECEIVER_EMAIL || 'cabeliminizenda@gmail.com';
-    const storeName = process.env.NEXT_PUBLIC_STORE_NAME || 'Lenha & Carvão Silva Dias';
+    const storeName = process.env.NEXT_PUBLIC_STORE_NAME || 'Franke Fahrrad';
 
     // 1. Send notification to admin
     await sendEmail({

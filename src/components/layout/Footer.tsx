@@ -85,7 +85,7 @@ export default function Footer({
                   <div className="relative h-9 w-auto shrink-0 flex items-center justify-center">
                     <Image
                       src="/logo-flame.png"
-                      alt="Lenha & Carvão Silva Dias"
+                      alt="Franke Fahrrad"
                       width={51}
                       height={82}
                       className="h-8 w-auto object-contain"

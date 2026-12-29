@@ -158,11 +158,10 @@ export default function Header({
                       <Link
                         key={item.label}
                         href={item.href}
-                        className={`inline-block py-1 tracking-wider uppercase transition-all duration-200 ease-out transform hover:scale-110 active:scale-95 hover:text-[#F59E0B] cursor-pointer select-none ${
-                          isActive
+                        className={`inline-block py-1 tracking-wider uppercase transition-all duration-200 ease-out transform hover:scale-110 active:scale-95 hover:text-[#F59E0B] cursor-pointer select-none ${isActive
                             ? 'text-white font-bold drop-shadow-xs'
                             : 'text-stone-300 font-semibold hover:text-[#F59E0B]'
-                        }`}
+                          }`}
                       >
                         {item.label}
                       </Link>

@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import prisma from '@/lib/prisma';
+import { SITE_URL } from '@/lib/site';
 
 // HTML escape utility to prevent XSS in email templates
 function escapeHtml(str: string): string {
@@ -30,16 +31,20 @@ async function getTransporter() {
           'CONTACT_ADDRESS',
           'FOOTER_ADDRESS_1',
           'CONTACT_EMAIL_DISPLAY',
-          'FOOTER_SUPPORT_EMAIL'
-        ]
-      }
-    }
+          'FOOTER_SUPPORT_EMAIL',
+          'BANK_ACCOUNT_HOLDER',
+          'BANK_IBAN',
+          'BANK_BIC',
+          'BANK_NAME',
+        ],
+      },
+    },
   });
 
   const settings = settingsDb.reduce((acc, s) => ({ ...acc, [s.key]: s.value }), {} as Record<string, string>);
 
   if (!settings.SMTP_HOST || !settings.SMTP_USER || !settings.SMTP_PASS) {
-    throw new Error('Configuração SMTP não encontrada na base de dados.');
+    throw new Error('SMTP-Konfiguration in der Datenbank nicht gefunden.');
   }
 
   const transporter = nodemailer.createTransport({
@@ -52,18 +57,31 @@ async function getTransporter() {
     },
   });
 
-  const storeName = settings.STORE_NAME || settings.NEXT_PUBLIC_STORE_NAME || process.env.NEXT_PUBLIC_STORE_NAME || "Lenha & Carvão Silva Dias";
-  const storeEmail = settings.CONTACT_EMAIL_DISPLAY || settings.FOOTER_SUPPORT_EMAIL || 'info@lenhaecarvaosilvadias.com';
-  const storeAddress = settings.CONTACT_ADDRESS || settings.FOOTER_ADDRESS_1 || 'Alto Almosquia, 2750-000 Cascais – Portugal';
-  const logo = settings.HEADER_LOGO_IMAGE || settings.STYLE2_LOGO || '';
+  const rawName = settings.STORE_NAME || settings.NEXT_PUBLIC_STORE_NAME || process.env.NEXT_PUBLIC_STORE_NAME || 'Franke Fahrrad';
+  const storeName = /lenha|silva dias/i.test(rawName) ? 'Franke Fahrrad' : rawName;
+
+  const rawEmail = settings.CONTACT_EMAIL_DISPLAY || settings.FOOTER_SUPPORT_EMAIL || settings.SMTP_USER || '';
+  const storeEmail = /lenhaecarvao|mystore\.com|cabeliminizenda/i.test(rawEmail) ? settings.SMTP_USER || '' : rawEmail;
+
+  const rawAddress = settings.CONTACT_ADDRESS || settings.FOOTER_ADDRESS_1 || '';
+  const storeAddress = /cascais|braga|portugal|almosquia/i.test(rawAddress) ? 'Deutschland' : rawAddress;
+
+  const rawLogo = settings.HEADER_LOGO_IMAGE || settings.STYLE2_LOGO || '';
+  const logo = rawLogo && /^https?:\/\//i.test(rawLogo) ? rawLogo : `${SITE_URL}/franke-logo.png`;
 
   return {
     transporter,
-    from: settings.SMTP_FROM || `"${storeName}" <${settings.SMTP_USER || 'info@lenhaecarvaosilvadias.com'}>`,
+    from: settings.SMTP_FROM || `"${storeName}" <${settings.SMTP_USER}>`,
     logo,
     storeName,
     storeEmail,
-    storeAddress
+    storeAddress,
+    bank: {
+      holder: settings.BANK_ACCOUNT_HOLDER || storeName,
+      iban: settings.BANK_IBAN || '',
+      bic: settings.BANK_BIC || '',
+      bankName: settings.BANK_NAME || '',
+    },
   };
 }
 
@@ -83,7 +101,6 @@ export async function sendEmail({
 }) {
   try {
     const { transporter, from } = await getTransporter();
-    
     const info = await transporter.sendMail({
       from,
       to,
@@ -92,847 +109,458 @@ export async function sendEmail({
       html,
       attachments,
     });
-
     return { success: true, messageId: info.messageId };
   } catch (error) {
-    console.error("Erro ao enviar e-mail: ", error);
+    console.error('Fehler beim Senden der E-Mail:', error);
     return { success: false, error };
   }
 }
 
-// FORMATTER HELPERS — Strictly European Portuguese (pt-PT)
-const formatPrice = (price: number) => {
-  return new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(price);
-};
+// FORMATTER HELPERS — German (de-DE)
+const formatPrice = (price: number) =>
+  new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(price || 0);
 
-const formatDate = (date: Date) => {
-  return new Intl.DateTimeFormat('pt-PT', { dateStyle: 'long' }).format(date);
-};
+const formatDate = (date: Date) =>
+  new Intl.DateTimeFormat('de-DE', { dateStyle: 'long' }).format(date);
 
-const formatPaymentMethodPT = (method: string) => {
+const formatPaymentMethodDE = (method: string) => {
   switch (method?.toUpperCase()) {
     case 'BANK_TRANSFER':
-      return 'Transferência Bancária';
+      return 'Banküberweisung (Vorkasse)';
     case 'STRIPE':
-      return 'Cartão de Crédito / Débito';
+      return 'Kredit- / Debitkarte';
     case 'PAYPAL':
       return 'PayPal';
-    case 'MBWAY':
-      return 'MB WAY';
-    case 'MULTIBANCO':
-      return 'Multibanco';
+    case 'SOFORT':
+    case 'KLARNA':
+      return 'Sofortüberweisung / Klarna';
     default:
-      return method || 'N/A';
+      return method || 'Online-Zahlung';
   }
 };
 
-// --- EMAIL TEMPLATES (100% PORTUGUÊS DE PORTUGAL) ---
+function wrapEmailLayout({
+  logo,
+  storeName,
+  storeEmail,
+  storeAddress,
+  bodyHtml,
+}: {
+  logo: string;
+  storeName: string;
+  storeEmail: string;
+  storeAddress: string;
+  bodyHtml: string;
+}) {
+  const siteHost = SITE_URL.replace(/^https?:\/\//, '');
+  return `
+    <div style="background-color: #f4f6f9; padding: 28px 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #1e293b;">
+      <div style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 18px rgba(15, 27, 42, 0.06);">
+        <div style="background-color: #0F1B2A; padding: 22px 28px; border-bottom: 4px solid #F28611; text-align: center;">
+          ${
+            logo
+              ? `<img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 48px; max-width: 220px; object-fit: contain; display: inline-block;" />`
+              : `<span style="font-size: 22px; font-weight: 800; color: #F59E0B; letter-spacing: 0.5px;">${escapeHtml(storeName)}</span>`
+          }
+        </div>
+        <div style="padding: 28px;">
+          ${bodyHtml}
+        </div>
+        <div style="background-color: #0F1B2A; color: #94a3b8; padding: 20px 28px; text-align: center; font-size: 12px; line-height: 1.6;">
+          <div style="color: #ffffff; font-weight: 700; margin-bottom: 4px;">${escapeHtml(storeName)}</div>
+          ${storeAddress ? `<div>${escapeHtml(storeAddress)}</div>` : ''}
+          <div>
+            ${storeEmail ? `E-Mail: <a href="mailto:${escapeHtml(storeEmail)}" style="color: #F59E0B; text-decoration: none;">${escapeHtml(storeEmail)}</a> &nbsp;|&nbsp; ` : ''}
+            <a href="${SITE_URL}" style="color: #F59E0B; text-decoration: none;">${escapeHtml(siteHost)}</a>
+          </div>
+          <div style="margin-top: 8px; font-size: 11px; color: #64748b;">© ${new Date().getFullYear()} ${escapeHtml(storeName)}. Alle Rechte vorbehalten.</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
 
-// 1. Client Order Confirmation (Com fatura anexada)
-export async function sendClientOrderConfirmation(order: any, userEmail: string, userName: string) {
+function buildOrderItemsTable(order: any) {
+  const items = order.items || [];
+  let shippingCost = 0;
   try {
-    const { logo, storeName, storeEmail, storeAddress } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias',
-      storeEmail: 'info@lenhaecarvaosilvadias.com',
-      storeAddress: 'Alto Almosquia, 2750-000 Cascais – Portugal'
-    }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 25px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 48px; object-contain: contain;"></div>`
-      : `<div style="font-size: 20px; font-weight: bold; color: #ea580c; margin-bottom: 25px;">${escapeHtml(storeName)}</div>`;
+    const meta =
+      typeof order.destinationAddress === 'string'
+        ? JSON.parse(order.destinationAddress)
+        : order.destinationAddress;
+    if (typeof meta?.shippingCost === 'number') shippingCost = meta.shippingCost;
+  } catch {}
 
-    let metadata: any = {};
-    if (order.destinationAddress) {
-      try {
-        metadata = typeof order.destinationAddress === 'string' ? JSON.parse(order.destinationAddress) : order.destinationAddress;
-      } catch (e) {}
-    }
-
-    const subTotal = metadata?.subTotal || order.orderItems?.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0) || order.total;
-    const shippingCostStr = metadata?.shippingCost === 0
-      ? "Gratuito!"
-      : (metadata?.shippingCost ? formatPrice(metadata.shippingCost) : "0,00 €");
-    const shippingMethod = metadata?.shippingMethodName ? `(${metadata.shippingMethodName})` : "";
-    
-    // Addresses
-    const b = metadata?.billing || {};
-    const s = metadata?.shipping || b;
-    const billingName = escapeHtml(`${b.firstName || ''} ${b.lastName || ''}`.trim() || userName || 'Estimado(a) Cliente');
-    const shippingName = escapeHtml(`${s.firstName || ''} ${s.lastName || ''}`.trim()) || billingName;
-    const billingAddressHtml = `${escapeHtml(b.address1 || '')}<br/>${escapeHtml(b.postalCode || '')} ${escapeHtml(b.city || '')}${b.country ? `, ${escapeHtml(b.country)}` : ''}`;
-    const shippingAddressHtml = `${escapeHtml(s.address1 || '')}<br/>${escapeHtml(s.postalCode || '')} ${escapeHtml(s.city || '')}${s.country ? `, ${escapeHtml(s.country)}` : ''}`;
-    
-    const paymentMethodStr = formatPaymentMethodPT(order.paymentMethod);
-    const orderId = order.id.slice(-6).toUpperCase();
-
-    const itemsHtml = order.orderItems?.map((item: any) => {
-      let imageUrl = '';
-      if (item.product?.images && Array.isArray(item.product.images) && item.product.images.length > 0) {
-        imageUrl = typeof item.product.images[0] === 'string' ? item.product.images[0] : item.product.images[0].url;
-      } else if (typeof item.product?.images === 'string') {
-        try {
-          const imgs = JSON.parse(item.product.images);
-          if (imgs.length > 0) imageUrl = imgs[0];
-        } catch(e) {}
-      }
-
-      const safeImageUrl = imageUrl && /^https?:\/\//i.test(imageUrl) ? escapeHtml(imageUrl) : '';
-      const imgTag = safeImageUrl
-        ? `<img src="${safeImageUrl}" alt="${escapeHtml(item.product?.title || 'Artigo')}" style="width: 52px; height: 52px; object-fit: contain; border-radius: 6px; border: 1px solid #eee; margin-right: 15px;" />`
-        : '';
-      
-      const sku = item.product?.gtin || item.product?.sku ? `<span style="font-size: 11px; color: #888;">Ref: #${escapeHtml(item.product.gtin || item.product.sku)}</span>` : '';
-
+  const rows = items
+    .map((item: any) => {
+      const title = escapeHtml(item.product?.title || item.title || 'Artikel');
+      const qty = Number(item.quantity || 1);
+      const lineTotal = Number(item.price || 0) * qty;
       return `
-        <tr style="border-bottom: 1px dashed #e5e7eb;">
-          <td style="padding: 14px 0;">
-            <table style="width: 100%; border: none;">
-              <tr>
-                ${imgTag ? `<td style="width: 65px; vertical-align: middle;">${imgTag}</td>` : ''}
-                <td style="vertical-align: middle;">
-                  <strong style="font-size: 13px; color: #1e293b;">${escapeHtml(item.product?.title || 'Artigo')}</strong><br/>
-                  ${sku}
-                </td>
-              </tr>
-            </table>
-          </td>
-          <td style="padding: 14px 0; text-align: center; vertical-align: middle; color: #64748b; font-size: 13px;">×${item.quantity}</td>
-          <td style="padding: 14px 0; text-align: right; vertical-align: middle; color: #1e293b; font-weight: 600; font-size: 13px;">${formatPrice(item.price)}</td>
+        <tr>
+          <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #0F1B2A;">${title}</td>
+          <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px; text-align: center; color: #475569;">${qty}×</td>
+          <td style="padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 13px; text-align: right; font-weight: 700; color: #0F1B2A;">${formatPrice(lineTotal)}</td>
         </tr>
       `;
-    }).join('') || '';
+    })
+    .join('');
 
-    // Bank Details logic for Portuguese customers
-    let bankDetailsHtml = '';
-    if (order.paymentMethod === 'BANK_TRANSFER') {
-      const dbSettings = await prisma.setting.findMany({
-        where: { key: { in: ['BANK_TRANSFER_ACCOUNT_HOLDER', 'BANK_TRANSFER_IBAN', 'BANK_TRANSFER_BIC', 'BANK_TRANSFER_BANK_NAME', 'BANK_TRANSFER_INSTRUCTIONS'] } }
-      });
-      const settings = dbSettings.reduce((acc, s) => ({ ...acc, [s.key]: s.value }), {} as Record<string, string>);
-      
-      bankDetailsHtml = `
-        <div style="background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 20px; margin-top: 25px; margin-bottom: 25px;">
-          <h4 style="margin-top: 0; margin-bottom: 12px; color: #F28611; font-size: 15px; font-weight: bold;">
-            💳 Dados para Transferência Bancária
-          </h4>
-          <p style="font-size: 13px; color: #431407; margin-bottom: 15px; line-height: 1.5;">
-            Por favor, efetue a transferência do valor total para a conta abaixo indicada. É indispensável colocar o número da encomenda <strong>#${orderId}</strong> como descritivo/referência da transferência.
-          </p>
-          <table style="width: 100%; font-size: 13px; color: #1e293b; line-height: 1.8;">
-            ${settings.BANK_TRANSFER_ACCOUNT_HOLDER ? `<tr><td style="width: 140px; color: #7c2d12;">Titular da Conta:</td><td><strong>${escapeHtml(settings.BANK_TRANSFER_ACCOUNT_HOLDER)}</strong></td></tr>` : ''}
-            ${settings.BANK_TRANSFER_IBAN ? `<tr><td style="color: #7c2d12;">IBAN:</td><td><strong style="letter-spacing: 1px; font-family: monospace;">${escapeHtml(settings.BANK_TRANSFER_IBAN)}</strong></td></tr>` : ''}
-            ${settings.BANK_TRANSFER_BIC ? `<tr><td style="color: #7c2d12;">BIC / SWIFT:</td><td><strong>${escapeHtml(settings.BANK_TRANSFER_BIC)}</strong></td></tr>` : ''}
-            ${settings.BANK_TRANSFER_BANK_NAME ? `<tr><td style="color: #7c2d12;">Banco:</td><td><strong>${escapeHtml(settings.BANK_TRANSFER_BANK_NAME)}</strong></td></tr>` : ''}
-          </table>
-          <p style="font-size: 12px; color: #9a3412; margin-top: 15px; margin-bottom: 0;">
-            Após a realização da transferência, a sua encomenda será preparada e expedida de imediato.
-          </p>
-        </div>
-      `;
-    }
+  return `
+    <table style="width: 100%; border-collapse: collapse; margin: 18px 0;">
+      <thead>
+        <tr style="background-color: #f8fafc;">
+          <th style="padding: 10px 8px; text-align: left; font-size: 11px; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0;">Artikel</th>
+          <th style="padding: 10px 8px; text-align: center; font-size: 11px; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0;">Menge</th>
+          <th style="padding: 10px 8px; text-align: right; font-size: 11px; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0;">Betrag</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2" style="padding: 8px; text-align: right; font-size: 13px; color: #64748b;">Versandkosten:</td>
+          <td style="padding: 8px; text-align: right; font-size: 13px; font-weight: 600; color: #0F1B2A;">${shippingCost > 0 ? formatPrice(shippingCost) : 'Kostenlos'}</td>
+        </tr>
+        <tr>
+          <td colspan="2" style="padding: 10px 8px; text-align: right; font-size: 15px; font-weight: 800; color: #0F1B2A; border-top: 2px solid #0F1B2A;">Gesamtbetrag (inkl. MwSt.):</td>
+          <td style="padding: 10px 8px; text-align: right; font-size: 15px; font-weight: 800; color: #F28611; border-top: 2px solid #0F1B2A;">${formatPrice(order.total)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  `;
+}
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: #0f172a; margin-top: 0; margin-bottom: 10px;">
-          Obrigado pela sua encomenda, ${escapeHtml(userName) || 'Estimado(a) Cliente'}!
-        </h1>
-        <p style="font-size: 14px; color: #475569; margin-top: 0;">
-          Confirmamos com satisfação a receção da sua encomenda <strong>#${orderId}</strong> realizada a ${formatDate(new Date(order.createdAt))}. A sua fatura oficial encontra-se em anexo em formato PDF.
-        </p>
-        
-        <h3 style="font-size: 15px; font-weight: bold; margin-top: 30px; margin-bottom: 12px; color: #0f172a; border-bottom: 2px solid #ea580c; padding-bottom: 6px;">
-          Resumo da Encomenda #${orderId}
-        </h3>
-        
-        <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
-          <thead style="text-align: left; border-bottom: 1px solid #e2e8f0;">
-            <tr>
-              <th style="padding-bottom: 10px; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Artigo</th>
-              <th style="padding-bottom: 10px; text-align: center; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Qtd.</th>
-              <th style="padding-bottom: 10px; text-align: right; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Preço</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsHtml}
-          </tbody>
-        </table>
-        
-        <div style="margin-top: 20px; background-color: #f8fafc; border-radius: 6px; padding: 15px;">
-          <table style="width: 100%; font-size: 13px; color: #475569; line-height: 2;">
-            <tr>
-              <td>Subtotal:</td>
-              <td style="text-align: right; color: #0f172a;">${formatPrice(subTotal)}</td>
-            </tr>
-            <tr>
-              <td>Portes de Envio: ${shippingMethod}</td>
-              <td style="text-align: right; color: #0f172a;">${shippingCostStr}</td>
-            </tr>
-            <tr style="color: #ea580c; font-size: 16px; border-top: 1px solid #e2e8f0;">
-              <td><strong>Total:</strong></td>
-              <td style="text-align: right;"><strong>${formatPrice(order.total)}</strong></td>
-            </tr>
-            <tr>
-              <td style="font-size: 12px; color: #64748b;">Método de Pagamento:</td>
-              <td style="text-align: right; font-size: 12px; color: #0f172a;">${paymentMethodStr}</td>
-            </tr>
-          </table>
-        </div>
+// 1. Client Order Confirmation (with PDF Invoice attachment)
+export async function sendClientOrderConfirmation(order: any, userEmail: string, userName: string) {
+  try {
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: 'Deutschland',
+      bank: { holder: 'Franke Fahrrad', iban: '', bic: '', bankName: '' },
+    }));
 
-        ${bankDetailsHtml}
+    const orderId = order.id.slice(-6).toUpperCase();
+    const isBankTransfer = order.paymentMethod?.toUpperCase() === 'BANK_TRANSFER';
 
-        <div style="border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; margin-top: 30px; padding-top: 20px; padding-bottom: 20px;">
-          <table style="width: 100%; font-size: 12px; color: #334155; line-height: 1.5;">
-            <tr>
-              <td style="vertical-align: top; width: 50%; padding-right: 10px;">
-                <strong style="font-size: 13px; color: #0f172a;">Morada de Faturação</strong><br/>
-                <div style="margin-top: 8px; color: #475569;">
-                  ${billingName}<br/>
-                  ${billingAddressHtml}<br/>
-                  ${b.phone ? `<span style="color: #ea580c;">Tel: ${escapeHtml(b.phone)}</span><br/>` : ''}
-                  ${b.email ? `<a href="mailto:${b.email}" style="color: #2563eb; text-decoration: underline;">${escapeHtml(b.email)}</a>` : ''}
-                </div>
-              </td>
-              <td style="vertical-align: top; width: 50%; padding-left: 10px;">
-                <strong style="font-size: 13px; color: #0f172a;">Morada de Entrega</strong><br/>
-                <div style="margin-top: 8px; color: #475569;">
-                  ${shippingName}<br/>
-                  ${shippingAddressHtml}<br/>
-                  ${s.phone ? `<span style="color: #ea580c;">Tel: ${escapeHtml(s.phone)}</span>` : ''}
-                </div>
-              </td>
-            </tr>
-          </table>
-        </div>
-        
-        <div style="text-align: center; margin-top: 35px; margin-bottom: 30px; font-size: 13px; color: #475569;">
-          <p style="margin-bottom: 8px;">Agradecemos novamente a sua preferência e confiança na nossa equipa!</p>
-          <p style="margin-top: 0;">Se necessitar de assistência ou tiver alguma questão sobre a sua entrega, não hesite em contactar-nos através de <a href="mailto:${storeEmail}" style="color: #ea580c; font-weight: bold; text-decoration: none;">${storeEmail}</a>.</p>
-        </div>
-        
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; text-align: center; font-size: 11px; color: #94a3b8; line-height: 1.5;">
-          <strong style="color: #64748b;">${escapeHtml(storeName)}</strong><br/>
-          ${escapeHtml(storeAddress)}<br/>
-          E-mail: ${storeEmail} | <a href="https://lenhaecarvaosilvadias.com" style="color: #94a3b8; text-decoration: none;">lenhaecarvaosilvadias.com</a>
-        </div>
+    const bankBox =
+      isBankTransfer && branding.bank.iban
+        ? `
+          <div style="background-color: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 16px; margin: 18px 0;">
+            <div style="font-size: 13px; font-weight: 800; color: #9a3412; margin-bottom: 8px;">🏦 Zahlung per Banküberweisung (Vorkasse)</div>
+            <p style="font-size: 13px; color: #7c2d12; margin: 0 0 10px;">
+              Bitte überweisen Sie den Gesamtbetrag unter Angabe der Bestellnummer <strong>#FF-${orderId}</strong> als Verwendungszweck:
+            </p>
+            <table style="width: 100%; font-size: 13px; color: #1e293b;">
+              <tr><td style="padding: 3px 0; color: #64748b;">Empfänger:</td><td style="font-weight: 700;">${escapeHtml(branding.bank.holder)}</td></tr>
+              ${branding.bank.bankName ? `<tr><td style="padding: 3px 0; color: #64748b;">Bank:</td><td style="font-weight: 700;">${escapeHtml(branding.bank.bankName)}</td></tr>` : ''}
+              <tr><td style="padding: 3px 0; color: #64748b;">IBAN:</td><td style="font-weight: 700; font-family: monospace;">${escapeHtml(branding.bank.iban)}</td></tr>
+              ${branding.bank.bic ? `<tr><td style="padding: 3px 0; color: #64748b;">BIC:</td><td style="font-weight: 700; font-family: monospace;">${escapeHtml(branding.bank.bic)}</td></tr>` : ''}
+              <tr><td style="padding: 3px 0; color: #64748b;">Verwendungszweck:</td><td style="font-weight: 700; color: #F28611;">#FF-${orderId}</td></tr>
+            </table>
+            <p style="font-size: 12px; color: #7c2d12; margin: 10px 0 0;">
+              Sobald Ihre Zahlung eingegangen ist, wird Ihr Fahrrad montiert, werkstattgeprüft und versendet.
+            </p>
+          </div>
+        `
+        : '';
+
+    const bodyHtml = `
+      <h1 style="font-size: 21px; font-weight: 800; color: #0F1B2A; margin: 0 0 12px;">
+        Vielen Dank für Ihre Bestellung, ${escapeHtml(userName) || 'liebe Kundin / lieber Kunde'}!
+      </h1>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 16px;">
+        Wir haben Ihre Bestellung <strong>#FF-${orderId}</strong> vom ${formatDate(new Date(order.createdAt))} erfolgreich erhalten.
+        Die Rechnung finden Sie im Anhang als PDF-Dokument.
+      </p>
+      <div style="background-color: #f8fafc; border-radius: 10px; padding: 12px 16px; font-size: 13px; color: #334155; margin-bottom: 12px;">
+        <strong>Zahlungsart:</strong> ${formatPaymentMethodDE(order.paymentMethod)}
+      </div>
+      ${bankBox}
+      <h2 style="font-size: 15px; font-weight: 800; color: #0F1B2A; margin: 20px 0 6px;">Bestellübersicht #FF-${orderId}</h2>
+      ${buildOrderItemsTable(order)}
+      <div style="text-align: center; margin-top: 22px;">
+        <a href="${SITE_URL}/order-tracking" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 14px; padding: 12px 24px; border-radius: 10px; text-decoration: none;">
+          Bestellstatus verfolgen
+        </a>
       </div>
     `;
 
-    const { generateInvoicePDF } = await import('./pdfGenerator');
-    let pdfAttachment: any = null;
+    // Attach PDF invoice automatically
+    const attachments: any[] = [];
     try {
+      const { generateInvoicePDF } = await import('@/lib/pdfGenerator');
       const pdfBuffer = await generateInvoicePDF(order);
-      pdfAttachment = {
-        filename: `fatura-${orderId}.pdf`,
+      attachments.push({
+        filename: `Rechnung-FF-${orderId}.pdf`,
         content: pdfBuffer,
-        contentType: 'application/pdf'
-      };
+        contentType: 'application/pdf',
+      });
     } catch (pdfErr) {
-      console.error('Falha ao gerar o PDF da fatura:', pdfErr);
+      console.warn('Rechnungs-PDF konnte nicht angehängt werden:', pdfErr);
     }
 
-    return sendEmail({
-      to: userEmail,
-      subject: `Confirmação de Encomenda #${orderId} - ${storeName}`,
-      html,
-      attachments: pdfAttachment ? [pdfAttachment] : []
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({
+      to: userEmail,
+      subject: `Bestellbestätigung #FF-${orderId} – ${branding.storeName}`,
+      html,
+      attachments,
+    });
+  } catch (error) {
+    console.error('Fehler in sendClientOrderConfirmation:', error);
+    return { success: false, error };
   }
 }
 
 // 2. Admin New Order Notification
 export async function sendAdminOrderNotification(order: any, adminEmail: string, customerDetails: any) {
   try {
-    const { logo, storeName } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias'
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: '',
     }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 20px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 40px;"></div>`
-      : `<div style="font-size: 18px; font-weight: bold; color: #ea580c; margin-bottom: 20px;">${escapeHtml(storeName)}</div>`;
 
-    let metadata: any = {};
-    if (order.destinationAddress) {
-      try {
-        metadata = typeof order.destinationAddress === 'string' ? JSON.parse(order.destinationAddress) : order.destinationAddress;
-      } catch (e) {}
-    }
-
-    const subTotal = metadata?.subTotal || order.orderItems?.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0) || order.total;
-    const shippingCostStr = metadata?.shippingCost === 0
-      ? "Gratuito!"
-      : (metadata?.shippingCost ? formatPrice(metadata.shippingCost) : "0,00 €");
-    const shippingMethod = metadata?.shippingMethodName ? `(${metadata.shippingMethodName})` : "";
-    
-    // Addresses
-    const b = metadata?.billing || {};
-    const s = metadata?.shipping || b;
-    const billingName = escapeHtml(`${b.firstName || ''} ${b.lastName || ''}`.trim() || customerDetails?.name || 'Cliente');
-    const shippingName = escapeHtml(`${s.firstName || ''} ${s.lastName || ''}`.trim()) || billingName;
-    const billingAddressHtml = `${escapeHtml(b.address1 || '')}<br/>${escapeHtml(b.postalCode || '')} ${escapeHtml(b.city || '')}${b.country ? `, ${escapeHtml(b.country)}` : ''}`;
-    const shippingAddressHtml = `${escapeHtml(s.address1 || '')}<br/>${escapeHtml(s.postalCode || '')} ${escapeHtml(s.city || '')}${s.country ? `, ${escapeHtml(s.country)}` : ''}`;
-    
-    const paymentMethodStr = formatPaymentMethodPT(order.paymentMethod);
     const orderId = order.id.slice(-6).toUpperCase();
+    const billingName = escapeHtml(
+      customerDetails?.name ||
+        `${customerDetails?.firstName || ''} ${customerDetails?.lastName || ''}`.trim() ||
+        order.user?.email ||
+        'Kunde'
+    );
 
-    const itemsHtml = order.orderItems?.map((item: any) => {
-      let imageUrl = '';
-      if (item.product?.images && Array.isArray(item.product.images) && item.product.images.length > 0) {
-        imageUrl = typeof item.product.images[0] === 'string' ? item.product.images[0] : item.product.images[0].url;
-      } else if (typeof item.product?.images === 'string') {
-        try {
-          const imgs = JSON.parse(item.product.images);
-          if (imgs.length > 0) imageUrl = imgs[0];
-        } catch(e) {}
-      }
-
-      const safeImageUrl = imageUrl && /^https?:\/\//i.test(imageUrl) ? escapeHtml(imageUrl) : '';
-      const imgTag = safeImageUrl
-        ? `<img src="${safeImageUrl}" alt="${escapeHtml(item.product?.title || 'Artigo')}" style="width: 48px; height: 48px; object-fit: contain; border-radius: 4px; margin-right: 12px; border: 1px solid #eee;" />`
-        : '';
-      
-      const sku = item.product?.gtin || item.product?.sku ? `(#${escapeHtml(item.product.gtin || item.product.sku)})` : '';
-
-      return `
-        <tr style="border-bottom: 1px dashed #e2e8f0;">
-          <td style="padding: 12px 0;">
-            <table style="width: 100%; border: none;">
-              <tr>
-                ${imgTag ? `<td style="width: 60px; vertical-align: middle;">${imgTag}</td>` : ''}
-                <td style="vertical-align: middle;">
-                  <strong style="font-size: 13px; color: #1e293b;">${escapeHtml(item.product?.title || 'Artigo')}</strong><br/>
-                  <span style="font-size: 11px; color: #64748b;">${sku}</span>
-                </td>
-              </tr>
-            </table>
-          </td>
-          <td style="padding: 12px 0; text-align: center; vertical-align: middle; color: #64748b; font-size: 13px;">×${item.quantity}</td>
-          <td style="padding: 12px 0; text-align: right; vertical-align: middle; color: #1e293b; font-weight: 600; font-size: 13px;">${formatPrice(item.price)}</td>
-        </tr>
-      `;
-    }).join('') || '';
-
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: #0f172a; margin-top: 0; margin-bottom: 10px;">
-          🎉 Nova Encomenda Recebida: N.º ${orderId}
-        </h1>
-        <p style="font-size: 14px; color: #475569;">
-          Recebeu uma nova encomenda efetuada por <strong>${billingName}</strong> a ${formatDate(new Date(order.createdAt))}.
-        </p>
-        
-        <h3 style="font-size: 15px; font-weight: bold; margin-top: 30px; margin-bottom: 12px; color: #0f172a; border-bottom: 2px solid #ea580c; padding-bottom: 6px;">
-          Resumo da Encomenda #${orderId}
-        </h3>
-        
-        <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
-          <thead style="text-align: left; border-bottom: 1px solid #e2e8f0;">
-            <tr>
-              <th style="padding-bottom: 10px; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Artigo</th>
-              <th style="padding-bottom: 10px; text-align: center; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Qtd.</th>
-              <th style="padding-bottom: 10px; text-align: right; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Preço</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsHtml}
-          </tbody>
-        </table>
-        
-        <div style="margin-top: 20px; background-color: #f8fafc; border-radius: 6px; padding: 15px;">
-          <table style="width: 100%; font-size: 13px; color: #475569; line-height: 2;">
-            <tr>
-              <td>Subtotal:</td>
-              <td style="text-align: right; color: #0f172a;">${formatPrice(subTotal)}</td>
-            </tr>
-            <tr>
-              <td>Portes de Envio: ${shippingMethod}</td>
-              <td style="text-align: right; color: #0f172a;">${shippingCostStr}</td>
-            </tr>
-            <tr style="color: #ea580c; font-size: 16px; border-top: 1px solid #e2e8f0;">
-              <td><strong>Total da Venda:</strong></td>
-              <td style="text-align: right;"><strong>${formatPrice(order.total)}</strong></td>
-            </tr>
-            <tr>
-              <td style="font-size: 12px; color: #64748b;">Método de Pagamento:</td>
-              <td style="text-align: right; font-size: 12px; color: #0f172a; font-weight: bold;">${paymentMethodStr}</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; margin-top: 30px; padding-top: 20px; padding-bottom: 20px;">
-          <table style="width: 100%; font-size: 12px; color: #334155; line-height: 1.5;">
-            <tr>
-              <td style="vertical-align: top; width: 50%; padding-right: 10px;">
-                <strong style="font-size: 13px; color: #0f172a;">Dados de Faturação</strong><br/>
-                <div style="margin-top: 8px; color: #475569;">
-                  ${billingName}<br/>
-                  ${billingAddressHtml}<br/>
-                  ${b.phone ? `<span style="color: #ea580c;">Tel: ${escapeHtml(b.phone)}</span><br/>` : ''}
-                  ${b.email ? `<a href="mailto:${b.email}" style="color: #2563eb; text-decoration: underline;">${escapeHtml(b.email)}</a>` : ''}
-                </div>
-              </td>
-              <td style="vertical-align: top; width: 50%; padding-left: 10px;">
-                <strong style="font-size: 13px; color: #0f172a;">Dados de Entrega</strong><br/>
-                <div style="margin-top: 8px; color: #475569;">
-                  ${shippingName}<br/>
-                  ${shippingAddressHtml}<br/>
-                  ${s.phone ? `<span style="color: #ea580c;">Tel: ${escapeHtml(s.phone)}</span>` : ''}
-                </div>
-              </td>
-            </tr>
-          </table>
-        </div>
-        
-        <div style="text-align: center; margin-top: 35px; margin-bottom: 25px;">
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://lenhaecarvaosilvadias.com'}/admin/orders/${order.id}" style="background-color: #ea580c; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 13px; display: inline-block;">
-            Ver e Gerir Encomenda no Painel Admin
-          </a>
-        </div>
+    const bodyHtml = `
+      <h1 style="font-size: 20px; font-weight: 800; color: #0F1B2A; margin: 0 0 10px;">
+        🎉 Neue Bestellung eingegangen: #FF-${orderId}
+      </h1>
+      <p style="font-size: 14px; color: #475569; margin: 0 0 16px;">
+        Neue Bestellung von <strong>${billingName}</strong> am ${formatDate(new Date(order.createdAt))}.
+      </p>
+      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; font-size: 13px; color: #334155;">
+        <div><strong>Kunde:</strong> ${billingName}</div>
+        ${customerDetails?.email ? `<div><strong>E-Mail:</strong> ${escapeHtml(customerDetails.email)}</div>` : ''}
+        ${customerDetails?.phone ? `<div><strong>Telefon:</strong> ${escapeHtml(customerDetails.phone)}</div>` : ''}
+        <div><strong>Zahlungsart:</strong> ${formatPaymentMethodDE(order.paymentMethod)}</div>
+      </div>
+      ${buildOrderItemsTable(order)}
+      <div style="text-align: center; margin-top: 20px;">
+        <a href="${SITE_URL}/admin/orders/${order.id}" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 13px; padding: 12px 24px; border-radius: 10px; text-decoration: none;">
+          Bestellung im Admin-Bereich öffnen
+        </a>
       </div>
     `;
 
-    const customerEmail = customerDetails?.email || b.email || order.user?.email;
-    const customerFullName = `${b.firstName || ''} ${b.lastName || ''}`.trim() || customerDetails?.name;
-    const replyTo = customerEmail
-      ? (customerFullName ? `"${customerFullName}" <${customerEmail}>` : customerEmail)
-      : undefined;
-
-    return sendEmail({
-      to: adminEmail,
-      replyTo,
-      subject: `🚨 [Nova Encomenda] #${orderId} - ${formatPrice(order.total)} (${billingName})`,
-      html
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({
+      to: adminEmail,
+      subject: `[Neue Bestellung] #FF-${orderId} – ${formatPrice(order.total)} (${billingName})`,
+      html,
+    });
+  } catch (error) {
+    console.error('Fehler in sendAdminOrderNotification:', error);
+    return { success: false, error };
   }
 }
 
-// 3. Client Order Status Update (Expedida / Entregue / Cancelada / Em Processamento)
+// 3. Order Status Update Email
 export async function sendOrderStatusUpdate(order: any, userEmail: string, status: string) {
   try {
-    const { logo, storeName, storeEmail, storeAddress } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias',
-      storeEmail: 'info@lenhaecarvaosilvadias.com',
-      storeAddress: 'Alto Almosquia, 2750-000 Cascais – Portugal'
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: 'Deutschland',
     }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 25px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 48px;"></div>`
-      : `<div style="font-size: 20px; font-weight: bold; color: #ea580c; margin-bottom: 25px;">${escapeHtml(storeName)}</div>`;
 
     const orderId = order.id.slice(-6).toUpperCase();
-    let title = "A sua encomenda foi atualizada";
-    let message = `O estado da sua encomenda <strong>#${orderId}</strong> foi atualizado.`;
-    let color = "#1e293b";
-    let subject = `Atualização da sua encomenda #${orderId} - ${storeName}`;
+    let title = 'Status-Update zu Ihrer Bestellung';
+    let message = `Der Status Ihrer Bestellung <strong>#FF-${orderId}</strong> wurde aktualisiert.`;
+    let subject = `Status-Update zu Ihrer Bestellung #FF-${orderId} – ${branding.storeName}`;
 
-    if (status === 'SHIPPED') {
-      title = "A sua encomenda está a caminho! 🚚";
-      message = `Temos o prazer de informar que a sua encomenda <strong>#${orderId}</strong> foi expedida com sucesso e encontra-se em trânsito para a morada de entrega indicada.`;
-      color = "#16a34a";
-      subject = `A sua encomenda #${orderId} foi expedida! 🚚 - ${storeName}`;
-    } else if (status === 'CANCELLED') {
-      title = "Informação sobre a sua encomenda";
-      message = `Informamos que a sua encomenda <strong>#${orderId}</strong> foi cancelada. Caso já tenha sido efetuado o pagamento, o respetivo reembolso encontra-se em processamento.`;
-      color = "#dc2626";
-      subject = `Cancelamento da sua encomenda #${orderId} - ${storeName}`;
-    } else if (status === 'DELIVERED') {
-      title = "A sua encomenda foi entregue com sucesso! 📦";
-      message = `A sua encomenda <strong>#${orderId}</strong> foi marcada como entregue. Esperamos que desfrute dos seus artigos com a máxima satisfação e conforto!`;
-      color = "#16a34a";
-      subject = `A sua encomenda #${orderId} foi entregue! 📦 - ${storeName}`;
-    } else if (status === 'PROCESSING') {
-      title = "A sua encomenda está a ser preparada ⚙️";
-      message = `A sua encomenda <strong>#${orderId}</strong> encontra-se em processamento e a ser cuidadosamente preparada pela nossa equipa técnica.`;
-      color = "#ea580c";
-      subject = `A sua encomenda #${orderId} está em preparação ⚙️ - ${storeName}`;
+    switch (status?.toUpperCase()) {
+      case 'SHIPPED':
+        title = 'Ihre Bestellung ist unterwegs! 🚚';
+        message = `Gute Nachrichten: Ihre Bestellung <strong>#FF-${orderId}</strong> wurde versendet und ist nun auf dem Weg zu Ihnen.`;
+        subject = `Ihre Bestellung #FF-${orderId} wurde versendet! 🚚 – ${branding.storeName}`;
+        break;
+      case 'DELIVERED':
+        title = 'Ihre Bestellung wurde zugestellt! 📦';
+        message = `Ihre Bestellung <strong>#FF-${orderId}</strong> wurde erfolgreich zugestellt. Wir wünschen Ihnen viel Freude und allzeit gute Fahrt!`;
+        subject = `Ihre Bestellung #FF-${orderId} wurde zugestellt! – ${branding.storeName}`;
+        break;
+      case 'PROCESSING':
+      case 'PAID':
+        title = 'Ihre Bestellung wird vorbereitet ⚙️';
+        message = `Vielen Dank! Ihre Bestellung <strong>#FF-${orderId}</strong> befindet sich in der Bearbeitung und wird von unserer Werkstatt sorgfältig für den Versand vorbereitet.`;
+        subject = `Ihre Bestellung #FF-${orderId} wird vorbereitet – ${branding.storeName}`;
+        break;
+      case 'CANCELLED':
+        title = 'Information zu Ihrer Stornierung';
+        message = `Ihre Bestellung <strong>#FF-${orderId}</strong> wurde storniert. Falls bereits eine Zahlung erfolgt ist, wird der Betrag automatisch erstattet.`;
+        subject = `Stornierung Ihrer Bestellung #FF-${orderId} – ${branding.storeName}`;
+        break;
     }
 
-    let metadata: any = {};
-    if (order.destinationAddress) {
-      try {
-        metadata = typeof order.destinationAddress === 'string' ? JSON.parse(order.destinationAddress) : order.destinationAddress;
-      } catch (e) {}
-    }
+    const trackingHtml = order.trackingNumber
+      ? `<div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 12px 16px; margin: 14px 0; font-size: 13px; color: #166534;">
+           <strong>Sendungsnummer:</strong> ${escapeHtml(order.trackingNumber)}
+         </div>`
+      : '';
 
-    const subTotal = metadata?.subTotal || order.orderItems?.reduce((sum: number, item: any) => sum + (item.price * item.quantity), 0) || order.total;
-    const shippingCostStr = metadata?.shippingCost === 0
-      ? "Gratuito!"
-      : (metadata?.shippingCost ? formatPrice(metadata.shippingCost) : "0,00 €");
-    const shippingMethod = metadata?.shippingMethodName ? `(${metadata.shippingMethodName})` : "";
-    
-    const b = metadata?.billing || {};
-    const s = metadata?.shipping || b;
-    const billingName = escapeHtml(`${b.firstName || ''} ${b.lastName || ''}`.trim() || 'Estimado(a) Cliente');
-    const shippingName = escapeHtml(`${s.firstName || ''} ${s.lastName || ''}`.trim()) || billingName;
-    const billingAddressHtml = `${escapeHtml(b.address1 || '')}<br/>${escapeHtml(b.postalCode || '')} ${escapeHtml(b.city || '')}${b.country ? `, ${escapeHtml(b.country)}` : ''}`;
-    const shippingAddressHtml = `${escapeHtml(s.address1 || '')}<br/>${escapeHtml(s.postalCode || '')} ${escapeHtml(s.city || '')}${s.country ? `, ${escapeHtml(s.country)}` : ''}`;
-    const paymentMethodStr = formatPaymentMethodPT(order.paymentMethod);
-
-    let itemsHtml = '';
-    if (order.orderItems && order.orderItems.length > 0) {
-      itemsHtml = order.orderItems.map((item: any) => {
-        let imageUrl = '';
-        if (item.product?.images && Array.isArray(item.product.images) && item.product.images.length > 0) {
-          imageUrl = typeof item.product.images[0] === 'string' ? item.product.images[0] : item.product.images[0].url;
-        } else if (typeof item.product?.images === 'string') {
-          try {
-            const imgs = JSON.parse(item.product.images);
-            if (imgs.length > 0) imageUrl = imgs[0];
-          } catch(e) {}
-        }
-  
-        const safeImageUrl = imageUrl && /^https?:\/\//i.test(imageUrl) ? escapeHtml(imageUrl) : '';
-        const imgTag = safeImageUrl
-          ? `<img src="${safeImageUrl}" alt="Artigo" style="width: 48px; height: 48px; object-fit: contain; border-radius: 4px; margin-right: 12px; border: 1px solid #eee;" />`
-          : '';
-
-        return `
-          <tr style="border-bottom: 1px dashed #e2e8f0;">
-            <td style="padding: 12px 0;">
-              <table style="width: 100%; border: none;">
-                <tr>
-                  ${imgTag ? `<td style="width: 60px; vertical-align: middle;">${imgTag}</td>` : ''}
-                  <td style="vertical-align: middle;">
-                    <span style="font-size: 13px; color: #1e293b; font-weight: 600;">${escapeHtml(item.product?.title || 'Artigo')}</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-            <td style="padding: 12px 0; text-align: center; vertical-align: middle; color: #64748b; font-size: 13px;">×${item.quantity}</td>
-            <td style="padding: 12px 0; text-align: right; vertical-align: middle; color: #1e293b; font-weight: 600; font-size: 13px;">${formatPrice(item.price)}</td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: ${color}; margin-top: 0; margin-bottom: 12px;">${title}</h1>
-        <p style="font-size: 14px; color: #475569;">Olá ${billingName},</p>
-        <p style="font-size: 14px; color: #475569;">${message}</p>
-        
-        <h3 style="font-size: 15px; font-weight: bold; margin-top: 30px; margin-bottom: 12px; color: #0f172a; border-bottom: 2px solid #ea580c; padding-bottom: 6px;">
-          Resumo da Encomenda #${orderId}
-        </h3>
-        
-        ${itemsHtml ? `
-        <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
-          <thead style="text-align: left; border-bottom: 1px solid #e2e8f0;">
-            <tr>
-              <th style="padding-bottom: 10px; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Artigo</th>
-              <th style="padding-bottom: 10px; text-align: center; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Qtd.</th>
-              <th style="padding-bottom: 10px; text-align: right; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Preço</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsHtml}
-          </tbody>
-        </table>
-        ` : ''}
-        
-        <div style="margin-top: 20px; background-color: #f8fafc; border-radius: 6px; padding: 15px;">
-          <table style="width: 100%; font-size: 13px; color: #475569; line-height: 2;">
-            <tr>
-              <td>Subtotal:</td>
-              <td style="text-align: right; color: #0f172a;">${formatPrice(subTotal)}</td>
-            </tr>
-            <tr>
-              <td>Portes de Envio: ${shippingMethod}</td>
-              <td style="text-align: right; color: #0f172a;">${shippingCostStr}</td>
-            </tr>
-            <tr style="color: #ea580c; font-size: 16px; border-top: 1px solid #e2e8f0;">
-              <td><strong>Total:</strong></td>
-              <td style="text-align: right;"><strong>${formatPrice(order.total)}</strong></td>
-            </tr>
-            <tr>
-              <td style="font-size: 12px; color: #64748b;">Método de Pagamento:</td>
-              <td style="text-align: right; font-size: 12px; color: #0f172a;">${paymentMethodStr}</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; margin-top: 30px; padding-top: 20px; padding-bottom: 20px;">
-          <table style="width: 100%; font-size: 12px; color: #334155; line-height: 1.5;">
-            <tr>
-              <td style="vertical-align: top; width: 50%; padding-right: 10px;">
-                <strong style="font-size: 13px; color: #0f172a;">Morada de Faturação</strong><br/>
-                <div style="margin-top: 8px; color: #475569;">
-                  ${billingName}<br/>
-                  ${billingAddressHtml}<br/>
-                  ${b.phone ? `<span style="color: #ea580c;">Tel: ${escapeHtml(b.phone)}</span><br/>` : ''}
-                </div>
-              </td>
-              <td style="vertical-align: top; width: 50%; padding-left: 10px;">
-                <strong style="font-size: 13px; color: #0f172a;">Morada de Entrega</strong><br/>
-                <div style="margin-top: 8px; color: #475569;">
-                  ${shippingName}<br/>
-                  ${shippingAddressHtml}<br/>
-                  ${s.phone ? `<span style="color: #ea580c;">Tel: ${escapeHtml(s.phone)}</span>` : ''}
-                </div>
-              </td>
-            </tr>
-          </table>
-        </div>
-        
-        <div style="text-align: center; margin-top: 35px; margin-bottom: 25px; font-size: 13px; color: #475569;">
-          <p>Para qualquer esclarecimento adicional, por favor contacte-nos através do e-mail <a href="mailto:${storeEmail}" style="color: #ea580c; text-decoration: none; font-weight: bold;">${storeEmail}</a>.</p>
-        </div>
-        
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; text-align: center; font-size: 11px; color: #94a3b8;">
-          <strong style="color: #64748b;">${escapeHtml(storeName)}</strong><br/>
-          ${escapeHtml(storeAddress)}<br/>
-          E-mail: ${storeEmail}
-        </div>
+    const bodyHtml = `
+      <h1 style="font-size: 20px; font-weight: 800; color: #0F1B2A; margin: 0 0 12px;">${title}</h1>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 14px;">${message}</p>
+      ${trackingHtml}
+      ${buildOrderItemsTable(order)}
+      <div style="text-align: center; margin-top: 20px;">
+        <a href="${SITE_URL}/order-tracking" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 14px; padding: 12px 24px; border-radius: 10px; text-decoration: none;">
+          Sendung verfolgen
+        </a>
       </div>
     `;
 
-    return sendEmail({
-      to: userEmail,
-      subject,
-      html
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({ to: userEmail, subject, html });
+  } catch (error) {
+    console.error('Fehler in sendOrderStatusUpdate:', error);
+    return { success: false, error };
   }
 }
 
-// 4. Abandoned Cart Recovery Email (Carrinho Abandonado)
-export async function sendAbandonedCartRecoveryEmail(cart: any, userEmail: string, userName: string, checkoutUrl: string) {
+// 4. Abandoned Cart Recovery Email
+export async function sendAbandonedCartRecoveryEmail(
+  cart: any,
+  userEmail: string,
+  userName: string,
+  checkoutUrl: string
+) {
   try {
-    const { logo, storeName, storeEmail, storeAddress } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias',
-      storeEmail: 'info@lenhaecarvaosilvadias.com',
-      storeAddress: 'Alto Almosquia, 2750-000 Cascais – Portugal'
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: 'Deutschland',
     }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 25px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 48px;"></div>`
-      : `<div style="font-size: 20px; font-weight: bold; color: #ea580c; margin-bottom: 25px;">${escapeHtml(storeName)}</div>`;
 
-    const couponMessage = "Utilize o código promocional BH874XP para beneficiar de 25 € de desconto imediato!"; 
+    const items = Array.isArray(cart?.cartData) ? cart.cartData : [];
+    const itemsList = items
+      .slice(0, 6)
+      .map(
+        (i: any) =>
+          `<li style="margin-bottom: 6px; font-size: 13px; color: #334155;"><strong>${escapeHtml(i.title || 'Artikel')}</strong> (${i.quantity || 1}×) – ${formatPrice(i.price || 0)}</li>`
+      )
+      .join('');
 
-    let itemsHtml = '';
-    if (Array.isArray(cart.cartData) && cart.cartData.length > 0) {
-      const productIds = cart.cartData
-        .map((i: any) => i?.productId)
-        .filter((id: any): id is string => typeof id === 'string');
-
-      const dbProducts = await prisma.product.findMany({
-        where: { id: { in: productIds }, isDeleted: false },
-        select: { id: true, title: true, price: true, images: true }
-      });
-      const dbMap = new Map(dbProducts.map(p => [p.id, p]));
-
-      itemsHtml = cart.cartData.map((item: any) => {
-        const dbProduct = item?.productId ? dbMap.get(item.productId) : null;
-        const title = dbProduct?.title || item?.title || 'Artigo';
-        const price = dbProduct?.price ?? (Number(item?.price) || 0);
-        const rawImages = dbProduct?.images || item?.product?.images;
-
-        let imageUrl = '';
-        if (Array.isArray(rawImages) && rawImages.length > 0) {
-          imageUrl = typeof rawImages[0] === 'string' ? rawImages[0] : (rawImages[0]?.url || '');
-        } else if (typeof rawImages === 'string') {
-          try {
-            const parsed = JSON.parse(rawImages);
-            if (Array.isArray(parsed) && parsed.length > 0) imageUrl = parsed[0];
-          } catch {}
-        }
-  
-        const safeImageUrl = imageUrl && /^https?:\/\//i.test(imageUrl) ? escapeHtml(imageUrl) : '';
-        const imgTag = safeImageUrl
-          ? `<img src="${safeImageUrl}" alt="Artigo" style="width: 50px; height: 50px; object-fit: contain; border-radius: 4px; margin-right: 15px; border: 1px solid #eee;" />`
-          : '';
-        const qty = Math.min(Math.max(1, Number(item?.quantity) || 1), 999);
-  
-        return `
-          <tr style="border-bottom: 1px dashed #e2e8f0;">
-            <td style="padding: 14px 0;">
-              <table style="width: 100%; border: none;">
-                <tr>
-                  ${imgTag ? `<td style="width: 65px; vertical-align: middle;">${imgTag}</td>` : ''}
-                  <td style="vertical-align: middle;">
-                    <strong style="font-size: 13px; color: #1e293b;">${escapeHtml(title)}</strong>
-                  </td>
-                </tr>
-              </table>
-            </td>
-            <td style="padding: 14px 0; text-align: center; vertical-align: middle; color: #64748b; font-size: 13px;">×${qty}</td>
-            <td style="padding: 14px 0; text-align: right; vertical-align: middle; color: #1e293b; font-weight: 600; font-size: 13px;">${formatPrice(price)}</td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: #0f172a; margin-top: 0; margin-bottom: 12px;">
-          Os seus artigos ainda estão guardados no seu carrinho! 🔥
-        </h1>
-        <p style="font-size: 14px; color: #475569;">Olá ${escapeHtml(userName) || 'Estimado(a) Cliente'},</p>
-        <p style="font-size: 14px; color: #475569;">
-          Reparámos que selecionou produtos na nossa loja online, mas não chegou a finalizar a sua encomenda. Para sua comodidade, guardámos a sua seleção para que possa concluir a compra a qualquer momento.
-        </p>
-        
-        <div style="background-color: #fff7ed; border: 1px dashed #ea580c; border-radius: 8px; padding: 16px; margin: 25px 0; text-align: center;">
-          <p style="margin: 0; font-size: 14px; font-weight: bold; color: #F28611;">${couponMessage}</p>
-        </div>
-
-        <h3 style="font-size: 15px; font-weight: bold; margin-top: 30px; margin-bottom: 12px; color: #0f172a; border-bottom: 2px solid #ea580c; padding-bottom: 6px;">
-          Artigos no seu Carrinho
-        </h3>
-        
-        <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
-          <thead style="text-align: left; border-bottom: 1px solid #e2e8f0;">
-            <tr>
-              <th style="padding-bottom: 10px; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Artigo</th>
-              <th style="padding-bottom: 10px; text-align: center; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Qtd.</th>
-              <th style="padding-bottom: 10px; text-align: right; font-weight: bold; font-size: 12px; color: #64748b; text-transform: uppercase;">Preço</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsHtml}
-          </tbody>
-        </table>
-        
-        <div style="margin-top: 35px; text-align: center;">
-          <a href="${checkoutUrl}" style="background-color: #ea580c; color: white; padding: 14px 30px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;">
-            Finalizar a Minha Encomenda Agora
-          </a>
-        </div>
-        
-        <div style="text-align: center; margin-top: 40px; margin-bottom: 30px; font-size: 13px; color: #475569;">
-          <p>Caso tenha alguma questão sobre produtos ou entregas, não hesite em contactar-nos através de <a href="mailto:${storeEmail}" style="color: #ea580c; font-weight: bold; text-decoration: none;">${storeEmail}</a>.</p>
-        </div>
-        
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; text-align: center; font-size: 11px; color: #94a3b8;">
-          <strong style="color: #64748b;">${escapeHtml(storeName)}</strong><br/>
-          ${escapeHtml(storeAddress)}
-        </div>
+    const bodyHtml = `
+      <h1 style="font-size: 20px; font-weight: 800; color: #0F1B2A; margin: 0 0 12px;">
+        Hallo ${escapeHtml(userName) || 'Fahrrad-Fan'}, Ihr Warenkorb wartet noch auf Sie!
+      </h1>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 14px;">
+        Sie haben bei <strong>${escapeHtml(branding.storeName)}</strong> Artikel im Warenkorb gespeichert. Schließen Sie Ihre Bestellung jetzt bequem ab, solange Ihr Wunschmodell noch auf Lager ist:
+      </p>
+      ${itemsList ? `<ul style="padding-left: 18px; margin: 0 0 18px;">${itemsList}</ul>` : ''}
+      <div style="text-align: center; margin: 22px 0;">
+        <a href="${checkoutUrl || `${SITE_URL}/checkout`}" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 14px; padding: 13px 26px; border-radius: 10px; text-decoration: none;">
+          Bestellung jetzt abschließen &rarr;
+        </a>
       </div>
     `;
 
-    return sendEmail({
-      to: userEmail,
-      subject: `Os seus artigos ainda estão guardados no seu carrinho! 🔥 - ${storeName}`,
-      html
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({
+      to: userEmail,
+      subject: `Ihre Artikel warten noch im Warenkorb – ${branding.storeName}`,
+      html,
+    });
+  } catch (error) {
+    console.error('Fehler in sendAbandonedCartRecoveryEmail:', error);
+    return { success: false, error };
   }
 }
 
-// 5. Review Request Email (Pedido de Avaliação de Produto)
+// 5. Post-Delivery Review Request Email
 export async function sendReviewRequestEmail(order: any, userEmail: string, userName: string, storeUrl: string) {
   try {
-    const { logo, storeName, storeAddress } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias',
-      storeAddress: 'Alto Almosquia, 2750-000 Cascais – Portugal'
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: 'Deutschland',
     }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 25px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 48px;"></div>`
-      : `<div style="font-size: 20px; font-weight: bold; color: #ea580c; margin-bottom: 25px;">${escapeHtml(storeName)}</div>`;
 
     const orderId = order.id.slice(-6).toUpperCase();
+    const baseUrl = storeUrl || SITE_URL;
+    const firstSlug = order.items?.[0]?.product?.slug;
+    const reviewLink = firstSlug ? `${baseUrl}/produto/${firstSlug}#reviews` : `${baseUrl}/account/orders`;
 
-    let itemsHtml = '';
-    if (order.orderItems && order.orderItems.length > 0) {
-      itemsHtml = order.orderItems.map((item: any) => {
-        let imageUrl = '';
-        if (item.product?.images && Array.isArray(item.product.images) && item.product.images.length > 0) {
-          imageUrl = typeof item.product.images[0] === 'string' ? item.product.images[0] : item.product.images[0].url;
-        } else if (typeof item.product?.images === 'string') {
-          try {
-            const imgs = JSON.parse(item.product.images);
-            if (imgs.length > 0) imageUrl = imgs[0];
-          } catch(e) {}
-        }
-  
-        const imgTag = imageUrl
-          ? `<img src="${imageUrl}" alt="Artigo" style="width: 50px; height: 50px; object-fit: contain; border-radius: 4px; margin-right: 15px; border: 1px solid #eee;" />`
-          : '';
-  
-        return `
-          <tr style="border-bottom: 1px dashed #e2e8f0;">
-            <td style="padding: 14px 0;">
-              <table style="width: 100%; border: none;">
-                <tr>
-                  ${imgTag ? `<td style="width: 65px; vertical-align: middle;">${imgTag}</td>` : ''}
-                  <td style="vertical-align: middle;">
-                    <strong style="font-size: 13px; color: #1e293b;">${escapeHtml(item.product?.title || 'Artigo')}</strong>
-                  </td>
-                </tr>
-              </table>
-            </td>
-            <td style="padding: 14px 0; text-align: right; vertical-align: middle;">
-              <a href="${storeUrl}/produto/${item.product?.slug || item.product?.id}" style="background-color: #ea580c; color: white; padding: 8px 16px; text-decoration: none; border-radius: 4px; font-weight: bold; font-size: 12px; display: inline-block;">
-                Avaliar Artigo
-              </a>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: #0f172a; margin-top: 0; margin-bottom: 12px;">
-          Como correu a sua experiência?
-        </h1>
-        <p style="font-size: 14px; color: #475569;">Olá ${escapeHtml(userName) || 'Estimado(a) Cliente'},</p>
-        <p style="font-size: 14px; color: #475569;">
-          Esperamos que esteja a desfrutar dos artigos da sua recente encomenda na <strong>${escapeHtml(storeName)}</strong>!
-        </p>
-        <p style="font-size: 14px; color: #475569;">
-          A sua opinião é muito valiosa para nós e ajuda outros clientes a escolherem as melhores soluções de aquecimento para as suas casas.
-        </p>
-        
-        <h3 style="font-size: 15px; font-weight: bold; margin-top: 30px; margin-bottom: 12px; color: #0f172a; border-bottom: 2px solid #ea580c; padding-bottom: 6px;">
-          Partilhe a sua Avaliação
-        </h3>
-        
-        <table style="width: 100%; border-collapse: collapse; margin-top: 10px;">
-          <tbody>
-            ${itemsHtml}
-          </tbody>
-        </table>
-        
-        <div style="text-align: center; margin-top: 35px; margin-bottom: 30px; font-size: 13px; color: #475569;">
-          <p>Agradecemos sinceramente a sua disponibilidade para partilhar a sua experiência connosco.</p>
-        </div>
-        
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; text-align: center; font-size: 11px; color: #94a3b8;">
-          <strong style="color: #64748b;">${escapeHtml(storeName)}</strong><br/>
-          ${escapeHtml(storeAddress)}
-        </div>
+    const bodyHtml = `
+      <h1 style="font-size: 20px; font-weight: 800; color: #0F1B2A; margin: 0 0 12px;">
+        Wie zufrieden sind Sie mit Ihrer Bestellung, ${escapeHtml(userName) || 'lieber Kunde'}?
+      </h1>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 16px;">
+        Wir hoffen, dass Sie viel Freude mit Ihrer Bestellung <strong>#FF-${orderId}</strong> bei <strong>${escapeHtml(branding.storeName)}</strong> haben!
+        Mit einer kurzen Bewertung helfen Sie anderen Kundinnen und Kunden bei der Auswahl des passenden Bikes.
+      </p>
+      <div style="text-align: center; margin: 22px 0;">
+        <a href="${reviewLink}" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 14px; padding: 13px 26px; border-radius: 10px; text-decoration: none;">
+          ⭐ Jetzt Bewertung abgeben
+        </a>
       </div>
     `;
 
-    return sendEmail({
-      to: userEmail,
-      subject: `Como foi a sua experiência? Avalie a sua encomenda #${orderId} - ${storeName}`,
-      html
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({
+      to: userEmail,
+      subject: `Wie war Ihre Erfahrung? Bewerten Sie Bestellung #FF-${orderId} – ${branding.storeName}`,
+      html,
+    });
+  } catch (error) {
+    console.error('Fehler in sendReviewRequestEmail:', error);
+    return { success: false, error };
   }
 }
 
-// 6. Admin Low Stock Alert (Alerta de Stock Crítico)
+// 6. Admin Low Stock Alert
 export async function sendLowStockAlertEmail(
   productTitle: string,
   variationName: string | null,
@@ -943,56 +571,53 @@ export async function sendLowStockAlertEmail(
   productId: string
 ) {
   try {
-    const { logo, storeName, storeAddress } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias',
-      storeAddress: 'Alto Almosquia, 2750-000 Cascais – Portugal'
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: '',
     }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 20px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 40px;"></div>`
-      : `<div style="font-size: 18px; font-weight: bold; color: #ea580c; margin-bottom: 20px;">${escapeHtml(storeName)}</div>`;
 
-    const productName = variationName ? `${productTitle} (${variationName})` : productTitle;
+    const productLabel = variationName ? `${productTitle} (${variationName})` : productTitle;
+    const baseUrl = storeUrl || SITE_URL;
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: #dc2626; margin-top: 0; margin-bottom: 12px;">⚠️ Alerta: Nível de Stock Crítico</h1>
-        <p style="font-size: 14px; color: #475569;">Atenção Administrador,</p>
-        <p style="font-size: 14px; color: #475569;">O stock do artigo indicado desceu abaixo do limite de alerta configurado (${threshold} unidades).</p>
-        
-        <div style="background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 15px; margin: 20px 0; border-radius: 0 6px 6px 0;">
-          <h3 style="margin-top: 0; color: #991b1b; font-size: 15px;">${escapeHtml(productName)}</h3>
-          <p style="margin-bottom: 0; font-size: 15px; color: #1e293b;">
-            <strong>Stock Restante: <span style="color: #dc2626; font-size: 18px;">${currentStock}</span> unidade(s)</strong>
-          </p>
-        </div>
-        
-        <p style="margin-top: 30px; text-align: center; margin-bottom: 30px;">
-          <a href="${storeUrl}/admin/products/${productId}/edit" style="background-color: #ea580c; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 13px; display: inline-block;">
-            Atualizar Stock no Painel
-          </a>
-        </p>
-        
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; text-align: center; font-size: 11px; color: #94a3b8;">
-          <strong style="color: #64748b;">${escapeHtml(storeName)}</strong><br/>
-          ${escapeHtml(storeAddress)}
-        </div>
+    const bodyHtml = `
+      <h1 style="font-size: 19px; font-weight: 800; color: #b91c1c; margin: 0 0 12px;">
+        ⚠️ Niedriger Lagerbestand
+      </h1>
+      <p style="font-size: 14px; color: #334155; line-height: 1.6;">
+        Das Produkt <strong>${escapeHtml(productLabel)}</strong> hat den Mindestbestand (${threshold}) erreicht oder unterschritten.
+      </p>
+      <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px; margin: 14px 0; font-size: 14px; color: #991b1b;">
+        Aktueller Bestand: <strong>${currentStock} Stück</strong>
+      </div>
+      <div style="text-align: center; margin-top: 18px;">
+        <a href="${baseUrl}/admin/products/${productId}" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 13px; padding: 11px 22px; border-radius: 10px; text-decoration: none;">
+          Produkt im Admin öffnen
+        </a>
       </div>
     `;
 
-    return sendEmail({
-      to: adminEmail,
-      subject: `⚠️ [Alerta de Stock Baixo] ${productName} - Apenas ${currentStock} unidade(s) restantes`,
-      html
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({
+      to: adminEmail,
+      subject: `⚠️ [Lagerbestand niedrig] ${productLabel} – nur noch ${currentStock} Stück`,
+      html,
+    });
+  } catch (error) {
+    console.error('Fehler in sendLowStockAlertEmail:', error);
+    return { success: false, error };
   }
 }
 
-// 7. Admin New Chat Message Notification (Mensagem no Chat de Apoio)
+// 7. Admin New Chat Message Notification
 export async function sendAdminNewChatMessageEmail(
   guestName: string,
   guestEmail: string | null,
@@ -1001,141 +626,99 @@ export async function sendAdminNewChatMessageEmail(
   storeUrl: string
 ) {
   try {
-    const { logo, storeName, storeAddress } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias',
-      storeAddress: 'Alto Almosquia, 2750-000 Cascais – Portugal'
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: '',
     }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 20px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 40px;"></div>`
-      : `<div style="font-size: 18px; font-weight: bold; color: #ea580c; margin-bottom: 20px;">${escapeHtml(storeName)}</div>`;
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: #0f172a; margin-top: 0; margin-bottom: 12px;">💬 Nova Mensagem de Apoio ao Cliente</h1>
-        <p style="font-size: 14px; color: #475569;">Um visitante deixou uma mensagem através do chat online da sua loja.</p>
-        
-        <table style="width: 100%; border-collapse: collapse; margin-top: 20px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
-          <tr>
-            <td style="padding: 12px; font-size: 13px; font-weight: bold; width: 100px; color: #64748b;">De:</td>
-            <td style="padding: 12px; font-size: 13px; color: #0f172a;">
-              <strong>${escapeHtml(guestName) || "Visitante"}</strong>
-              ${guestEmail ? ` &lt;<a href="mailto:${guestEmail}" style="color: #2563eb;">${escapeHtml(guestEmail)}</a>&gt;` : ""}
-            </td>
-          </tr>
-          <tr style="border-top: 1px solid #e2e8f0;">
-            <td style="padding: 12px; vertical-align: top; font-size: 13px; font-weight: bold; color: #64748b;">Mensagem:</td>
-            <td style="padding: 12px; font-size: 13px; color: #1e293b; font-style: italic; line-height: 1.5;">
-              "${escapeHtml(messageContent)}"
-            </td>
-          </tr>
-        </table>
-        
-        <p style="margin-top: 30px; text-align: center; margin-bottom: 30px;">
-          <a href="${storeUrl}/admin/chat" style="background-color: #ea580c; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 13px; display: inline-block;">
-            Responder no Chat do Administrador
-          </a>
-        </p>
-        
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; text-align: center; font-size: 11px; color: #94a3b8;">
-          <strong style="color: #64748b;">${escapeHtml(storeName)}</strong><br/>
-          ${escapeHtml(storeAddress)}
-        </div>
+    const baseUrl = storeUrl || SITE_URL;
+    const bodyHtml = `
+      <h1 style="font-size: 19px; font-weight: 800; color: #0F1B2A; margin: 0 0 12px;">
+        💬 Neue Nachricht im Kundenchat
+      </h1>
+      <div style="font-size: 13px; color: #475569; margin-bottom: 12px;">
+        <strong>Absender:</strong> ${escapeHtml(guestName || 'Besucher')} ${guestEmail ? `(${escapeHtml(guestEmail)})` : ''}
+      </div>
+      <div style="background-color: #f8fafc; border-left: 4px solid #F28611; padding: 14px; border-radius: 8px; font-size: 14px; color: #0F1B2A; white-space: pre-wrap;">
+        ${escapeHtml(messageContent)}
+      </div>
+      <div style="text-align: center; margin-top: 20px;">
+        <a href="${baseUrl}/admin/chat" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 13px; padding: 11px 22px; border-radius: 10px; text-decoration: none;">
+          Im Admin-Chat antworten
+        </a>
       </div>
     `;
 
-    const replyTo = guestEmail
-      ? (guestName ? `"${guestName}" <${guestEmail}>` : guestEmail)
-      : undefined;
-
-    return sendEmail({
-      to: adminEmail,
-      replyTo,
-      subject: `💬 [Chat Apoio] Nova mensagem de ${escapeHtml(guestName) || "Visitante"}`,
-      html
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({
+      to: adminEmail,
+      replyTo: guestEmail || undefined,
+      subject: `💬 [Kundenchat] Neue Nachricht von ${guestName || 'Besucher'}`,
+      html,
+    });
+  } catch (error) {
+    console.error('Fehler in sendAdminNewChatMessageEmail:', error);
+    return { success: false, error };
   }
 }
 
-// 8. Newsletter Welcome Email for Client (Boas-vindas Newsletter com Voucher de 25 €)
+// 8. Newsletter Welcome Email
 export async function sendNewsletterWelcomeEmail(userEmail: string) {
   try {
-    const { logo, storeName, storeEmail, storeAddress } = await getTransporter().catch(() => ({
-      logo: '',
-      storeName: 'Lenha & Carvão Silva Dias',
-      storeEmail: 'info@lenhaecarvaosilvadias.com',
-      storeAddress: 'Alto Almosquia, 2750-000 Cascais – Portugal'
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: 'Deutschland',
     }));
-    
-    const logoHtml = logo
-      ? `<div style="text-align: left; margin-bottom: 25px;"><img src="${logo}" alt="${escapeHtml(storeName)}" style="max-height: 48px;"></div>`
-      : `<div style="font-size: 20px; font-weight: bold; color: #ea580c; margin-bottom: 25px;">${escapeHtml(storeName)}</div>`;
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6; padding: 25px; background: #ffffff;">
-        ${logoHtml}
-        <h1 style="font-size: 22px; color: #0f172a; margin-top: 0; margin-bottom: 12px;">
-          🎁 Bem-vindo(a)! Receba 25 € de desconto na sua próxima compra
-        </h1>
-        
-        <p style="font-size: 14px; color: #475569; margin-bottom: 16px;">
-          É com imensa satisfação que lhe damos as boas-vindas à nossa newsletter! 🌿
-        </p>
-        <p style="font-size: 14px; color: #475569; margin-bottom: 25px;">
-          Como presente de boas-vindas, oferecemos-lhe <strong>25 € de desconto imediato</strong> para utilizar na sua próxima encomenda de pellets, lenha, salamandras ou climatização!
-        </p>
-        
-        <div style="background-color: #fff7ed; border: 2px dashed #ea580c; padding: 22px; text-align: center; border-radius: 8px; margin-bottom: 25px;">
-          <p style="margin: 0; font-size: 13px; color: #F28611; text-transform: uppercase; letter-spacing: 1px; font-weight: bold;">
-            O seu código promocional exclusivo:
-          </p>
-          <p style="margin: 10px 0 0 0; font-size: 26px; font-weight: 800; color: #ea580c; letter-spacing: 3px; font-family: monospace;">
-            🏷️ BH874XP
-          </p>
-        </div>
-        
-        <p style="font-size: 13px; color: #64748b; margin-bottom: 25px; text-align: center;">
-          Insira o código no checkout da sua encomenda — sem valor mínimo de compra! 🛒
-        </p>
-        
-        <h3 style="font-size: 15px; font-weight: bold; margin-bottom: 12px; color: #0f172a; border-bottom: 2px solid #ea580c; padding-bottom: 6px;">
-          Vantagens Exclusivas da Newsletter Silva Dias:
-        </h3>
-        <ul style="font-size: 13px; color: #475569; padding-left: 20px; margin-bottom: 25px; line-height: 1.8;">
-          <li>✨ Campanhas promocionais sazonais e descontos exclusivos</li>
-          <li>🔥 Novidades sobre lenha de azinho, sobro e pellets certificados ENplus A1</li>
-          <li>💡 Dicas de especialistas sobre eficiência energética e manutenção de recuperadores e ar condicionado</li>
+    const bodyHtml = `
+      <h1 style="font-size: 21px; font-weight: 800; color: #0F1B2A; margin: 0 0 12px;">
+        Willkommen bei ${escapeHtml(branding.storeName)}! 🚲
+      </h1>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0 0 16px;">
+        Vielen Dank für Ihre Anmeldung zu unserem Newsletter! Freuen Sie sich auf exklusive Angebote, E-Bike-Neuheiten und Experten-Tipps rund ums Fahrrad.
+      </p>
+      <div style="background-color: #fff7ed; border: 1px dashed #F28611; border-radius: 12px; padding: 16px; text-align: center; margin: 18px 0;">
+        <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #9a3412; font-weight: 700;">Ihre Vorteile</div>
+        <ul style="list-style: none; padding: 0; margin: 10px 0 0; font-size: 13px; color: #334155; line-height: 1.8;">
+          <li>⚡ Exklusive Deals auf E-Bikes, MTB, Gravelbikes &amp; Elektroscooter</li>
+          <li>🔧 Fachmännisch montiert &amp; werkstattgeprüft geliefert</li>
+          <li>🚚 Kostenloser Standardversand in Deutschland ab 150 €</li>
         </ul>
-        
-        <div style="text-align: center; margin: 35px 0;">
-          <a href="https://lenhaecarvaosilvadias.com/shop" style="background-color: #ea580c; color: white; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;">
-            Explorar Produtos na Loja
-          </a>
-        </div>
-        
-        <div style="text-align: center; margin-top: 35px; margin-bottom: 25px; font-size: 13px; color: #475569;">
-          <p style="font-weight: bold; color: #ea580c; margin-bottom: 4px;">🔥 A Equipa de Lenha & Carvão Silva Dias</p>
-          <p style="margin-top: 0; font-size: 12px; color: #64748b;">Contacto: ${storeEmail}</p>
-        </div>
-        
-        <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; text-align: center; font-size: 11px; color: #94a3b8;">
-          <strong style="color: #64748b;">${escapeHtml(storeName)}</strong><br/>
-          ${escapeHtml(storeAddress)}
-        </div>
+      </div>
+      <div style="text-align: center; margin-top: 22px;">
+        <a href="${SITE_URL}/shop" style="display: inline-block; background-color: #F28611; color: #ffffff; font-weight: 700; font-size: 14px; padding: 13px 28px; border-radius: 10px; text-decoration: none;">
+          Jetzt Fahrräder entdecken &rarr;
+        </a>
       </div>
     `;
 
-    return sendEmail({
-      to: userEmail,
-      subject: `Bem-vindo(a) à Silva Dias! O seu voucher de 25 € de desconto 🎁`,
-      html
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
     });
-  } catch (e) {
-    console.error(e);
+
+    return await sendEmail({
+      to: userEmail,
+      subject: `Willkommen bei ${branding.storeName}! Exklusive E-Bike & Fahrrad-Angebote 🚲`,
+      html,
+    });
+  } catch (error) {
+    console.error('Fehler in sendNewsletterWelcomeEmail:', error);
+    return { success: false, error };
   }
 }
 
@@ -1151,48 +734,62 @@ export async function sendAdminAlertEmail({
 }) {
   try {
     const settingsDb = await prisma.setting.findMany({
-      where: { key: { in: ['CONTACT_RECEIVER_EMAIL', 'SMTP_USER'] } }
+      where: { key: { in: ['CONTACT_RECEIVER_EMAIL', 'SMTP_USER'] } },
     });
     const sMap = settingsDb.reduce((acc, s) => ({ ...acc, [s.key]: s.value }), {} as Record<string, string>);
-    const recipient = sMap['CONTACT_RECEIVER_EMAIL'] || sMap['SMTP_USER'] || 'cabeliminizenda@gmail.com';
+    const recipient = sMap['CONTACT_RECEIVER_EMAIL'] || sMap['SMTP_USER'];
+    if (!recipient) return { success: false, error: 'No admin email configured' };
 
-    let detailsHtml = '';
-    if (details && Object.keys(details).length > 0) {
-      detailsHtml = `
-        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 15px; margin-top: 15px;">
-          <table style="width: 100%; font-size: 13px; color: #334155;">
-            ${Object.entries(details).map(([k, v]) => `
-              <tr>
-                <td style="padding: 4px 8px; font-weight: bold; width: 140px; vertical-align: top;">${escapeHtml(k)}:</td>
-                <td style="padding: 4px 8px; font-family: monospace;">${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</td>
-              </tr>
-            `).join('')}
-          </table>
-        </div>
-      `;
-    }
+    const branding = await getTransporter().catch(() => ({
+      logo: `${SITE_URL}/franke-logo.png`,
+      storeName: 'Franke Fahrrad',
+      storeEmail: '',
+      storeAddress: '',
+    }));
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; color: #1e293b;">
-        <div style="background-color: #ef4444; color: white; padding: 12px 20px; border-radius: 6px 6px 0 0; font-size: 16px; font-weight: bold;">
-          ⚠️ Supervisão em Direto da Loja : ${escapeHtml(title)}
-        </div>
-        <div style="border: 1px solid #e2e8f0; border-top: none; padding: 20px; border-radius: 0 0 6px 6px; background: white;">
-          <p style="font-size: 14px; line-height: 1.6; margin-top: 0;">${escapeHtml(message)}</p>
-          ${detailsHtml}
-          <p style="font-size: 12px; color: #64748b; margin-top: 25px; border-top: 1px solid #f1f5f9; padding-top: 10px;">
-            Alerta automático gerado pelo sistema de monitorização da loja online.
-          </p>
-        </div>
-      </div>
+    const detailsHtml =
+      details && Object.keys(details).length > 0
+        ? `
+          <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-top: 14px;">
+            <table style="width: 100%; font-size: 13px; color: #334155;">
+              ${Object.entries(details)
+                .map(
+                  ([k, v]) => `
+                    <tr>
+                      <td style="padding: 4px 8px 4px 0; font-weight: 700; color: #0F1B2A; vertical-align: top;">${escapeHtml(k)}:</td>
+                      <td style="padding: 4px 0; word-break: break-word;">${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</td>
+                    </tr>
+                  `
+                )
+                .join('')}
+            </table>
+          </div>
+        `
+        : '';
+
+    const bodyHtml = `
+      <h1 style="font-size: 19px; font-weight: 800; color: #0F1B2A; margin: 0 0 10px;">
+        🚨 ${escapeHtml(title)}
+      </h1>
+      <p style="font-size: 14px; color: #475569; line-height: 1.6; margin: 0;">${escapeHtml(message)}</p>
+      ${detailsHtml}
     `;
 
-    return sendEmail({
+    const html = wrapEmailLayout({
+      logo: branding.logo,
+      storeName: branding.storeName,
+      storeEmail: branding.storeEmail,
+      storeAddress: branding.storeAddress,
+      bodyHtml,
+    });
+
+    return await sendEmail({
       to: recipient,
-      subject: `🚨 [Alerta Loja] ${title}`,
+      subject: `🚨 [${branding.storeName} Hinweis] ${title}`,
       html,
     });
-  } catch (err) {
-    console.error('Falha ao enviar e-mail de alerta do administrador:', err);
+  } catch (error) {
+    console.error('Fehler in sendAdminAlertEmail:', error);
+    return { success: false, error };
   }
 }

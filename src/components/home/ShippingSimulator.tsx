@@ -38,7 +38,7 @@ const defaultProductsData: SimulatorProductsData = {
       price: 199.00,
       image: 'https://res.cloudinary.com/t7r98hdh/image/upload/v1794069072/lenha/woocommerce-import/uew0ltmcqaulf0z9cgyi.jpg',
       categoryName: 'Combustíveis',
-      brand: 'Silva Dias',
+      brand: 'Franke Fahrrad',
       sku: 'PAL-SOBRO-500'
     },
     {
@@ -78,7 +78,7 @@ const defaultProductsData: SimulatorProductsData = {
       price: 189.00,
       image: 'https://res.cloudinary.com/t7r98hdh/image/upload/v1794068735/lenha/woocommerce-import/nrrj8l8kossbcovmlucq.jpg',
       categoryName: 'Combustíveis',
-      brand: 'Silva Dias',
+      brand: 'Franke Fahrrad',
       sku: 'BB-AZINHO-250'
     }
   ],
@@ -940,7 +940,7 @@ export default function ShippingSimulator({ productsData }: ShippingSimulatorPro
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] uppercase font-bold text-red-400 tracking-wider">
-                        {activeProduct.categoryName || 'Silva Dias'}
+                        {activeProduct.categoryName || 'Franke Fahrrad'}
                       </span>
                       {activeProduct.sku && (
                         <span className="text-[10px] text-stone-400 font-mono">
@@ -1117,7 +1117,7 @@ export default function ShippingSimulator({ productsData }: ShippingSimulatorPro
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] uppercase font-bold text-red-400 tracking-wider">
-                            {activeProduct.categoryName || 'Silva Dias'}
+                            {activeProduct.categoryName || 'Franke Fahrrad'}
                           </span>
                           {activeProduct.sku && (
                             <span className="text-[10px] text-stone-400 font-mono">

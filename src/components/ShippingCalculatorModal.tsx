@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import Price from '@/components/Price';
+import CountryFlag from '@/components/CountryFlag';
 import {
   CountryShippingConfig,
   DEFAULT_SHIPPING_MATRIX,
@@ -48,6 +49,7 @@ export default function ShippingCalculatorModal() {
   const [quantity, setQuantity] = useState<number>(1);
   const [productSearch, setProductSearch] = useState<string>('');
   const [isProductListOpen, setIsProductListOpen] = useState<boolean>(false);
+  const [isCountryOpen, setIsCountryOpen] = useState<boolean>(false);
 
   // Fetch live rates & products every time the modal opens so Admin edits apply immediately
   useEffect(() => {
@@ -246,26 +248,61 @@ export default function ShippingCalculatorModal() {
 
               {/* 2. Destination Country + Order Value & Quantity */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Destination Country */}
-                <div>
-                  <label
-                    htmlFor="calc-country"
-                    className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1"
-                  >
+                {/* Destination Country (Custom Dropdown with Crisp SVG Flags) */}
+                <div className="relative">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-1">
                     2. Zielland
                   </label>
-                  <select
-                    id="calc-country"
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs sm:text-sm font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] focus:border-[#F28611] cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCountryOpen((o) => !o);
+                      setIsProductListOpen(false);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs sm:text-sm font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#F28611] focus:border-[#F28611] cursor-pointer flex items-center justify-between gap-2"
                   >
-                    {countries.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.flag} {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    <span className="flex items-center gap-2 truncate">
+                      <CountryFlag code={activeCountry.code} />
+                      <span className="truncate">{activeCountry.name}</span>
+                    </span>
+                    <svg
+                      className={`w-4 h-4 text-stone-500 shrink-0 transition-transform ${isCountryOpen ? 'rotate-180' : ''}`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+
+                  {isCountryOpen && (
+                    <div className="absolute left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-xl max-h-56 overflow-y-auto z-40 py-1">
+                      {countries.map((c) => {
+                        const selected = c.code === countryCode;
+                        return (
+                          <button
+                            key={c.code}
+                            type="button"
+                            onClick={() => {
+                              setCountryCode(c.code);
+                              setIsCountryOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 text-xs sm:text-sm flex items-center justify-between gap-2 transition cursor-pointer ${
+                              selected
+                                ? 'bg-orange-50 text-[#0B131E] font-bold'
+                                : 'text-stone-700 hover:bg-stone-50 font-medium'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 truncate">
+                              <CountryFlag code={c.code} />
+                              <span className="truncate">{c.name}</span>
+                            </span>
+                            {selected && <span className="text-[#F28611] text-xs font-black">✓</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Order Value / Quantity */}
@@ -380,9 +417,12 @@ export default function ShippingCalculatorModal() {
               {/* Compact Live Calculation Result */}
               <div className="rounded-2xl bg-[#0F1B2A] text-white p-3.5 sm:p-4 space-y-2.5 border border-white/10">
                 <div className="flex items-center justify-between gap-2 text-[11px] text-stone-300 border-b border-white/10 pb-2">
-                  <span className="truncate">
-                    {activeCountry.flag} <strong className="text-white">{activeCountry.name}</strong> ·{' '}
-                    {PARCEL_CATEGORY_META[category].label}
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <CountryFlag code={activeCountry.code} className="w-4 h-3 rounded-[2px] shrink-0 ring-1 ring-white/20" />
+                    <span className="truncate">
+                      <strong className="text-white">{activeCountry.name}</strong> ·{' '}
+                      {PARCEL_CATEGORY_META[category].label}
+                    </span>
                   </span>
                   <span className="text-[#F59E0B] font-semibold shrink-0">{result.carrier}</span>
                 </div>
