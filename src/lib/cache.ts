@@ -33,6 +33,7 @@ export const CARD_PRODUCT_SELECT = {
     },
   },
   reviews: {
+    where: { isApproved: true },
     select: {
       rating: true,
     },
@@ -322,7 +323,7 @@ export const getCachedHomepageData = unstable_cache(
         type: true,
         brand: { select: { name: true } },
         categories: { select: { name: true, slug: true } },
-        reviews: { select: { rating: true } },
+        reviews: { where: { isApproved: true }, select: { rating: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
