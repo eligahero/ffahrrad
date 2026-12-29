@@ -1,13 +1,14 @@
 'use server';
 
-import { createClient } from '@/utils/supabase/server';
+import bcrypt from 'bcryptjs';
 import { revalidatePath } from 'next/cache';
 import prisma from '@/lib/prisma';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { getSessionUser, setSessionCookie } from '@/lib/session';
 
 export async function updateAccountDetails(formData: FormData) {
   const ip = await getClientIp();
-  const rl = await checkRateLimit(`account_update_${ip}`, 10, 600); // 10 updates per 10 min
+  const rl = await checkRateLimit(`account_update_${ip}`, 10, 600);
   if (!rl.success) {
     return { error: 'Trop de requêtes. Veuillez patienter un instant.' };
   }
@@ -19,27 +20,28 @@ export async function updateAccountDetails(formData: FormData) {
   const newPassword = String(formData.get('newPassword') || '');
   const confirmPassword = String(formData.get('confirmPassword') || '');
 
-  const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
-
-  if (error || !user) {
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) {
     return { error: 'You must be logged in.' };
   }
 
-  const updates: any = {
-    data: {
-      firstName,
-      lastName,
-      displayName,
-    }
-  };
+  const dataToUpdate: { name?: string; email?: string; passwordHash?: string } = {};
+
+  const fullName = displayName || [firstName, lastName].filter(Boolean).join(' ').trim();
+  if (fullName) {
+    dataToUpdate.name = fullName;
+  }
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (email && email !== user.email) {
+  if (email && email !== sessionUser.email) {
     if (!emailRegex.test(email) || email.length > 254) {
       return { error: 'Adresse e-mail invalide.' };
     }
-    updates.email = email;
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing && existing.id !== sessionUser.id) {
+      return { error: 'Cette adresse e-mail est déjà utilisée.' };
+    }
+    dataToUpdate.email = email;
   }
 
   if (newPassword || confirmPassword) {
@@ -49,26 +51,24 @@ export async function updateAccountDetails(formData: FormData) {
     if (!newPassword || newPassword.length < 8) {
       return { error: 'Password must be at least 8 characters long.' };
     }
-    updates.password = newPassword;
+    dataToUpdate.passwordHash = await bcrypt.hash(newPassword, 12);
   }
 
-  const { error: updateError } = await supabase.auth.updateUser(updates);
+  try {
+    const updated = await prisma.user.update({
+      where: { id: sessionUser.id },
+      data: dataToUpdate,
+    });
 
-  if (updateError) {
-    console.warn('[Account] Supabase updateUser error:', updateError.message);
+    await setSessionCookie({
+      id: updated.id,
+      email: updated.email,
+      role: updated.role,
+      name: updated.name,
+    });
+  } catch (e) {
+    console.error('[Account] Error updating user in Neon DB:', e);
     return { error: 'Erreur lors de la mise à jour du compte. Veuillez vérifier vos informations.' };
-  }
-
-  // Sync Prisma user if email was changed
-  if (email && email !== user.email) {
-    try {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { email }
-      });
-    } catch (e) {
-      console.error('[Account] Error syncing email to Prisma:', e);
-    }
   }
 
   revalidatePath('/account/details');

@@ -1,7 +1,7 @@
-import { type NextRequest, NextResponse } from 'next/server'
-import { updateSession } from '@/utils/supabase/middleware'
-import { Ratelimit } from '@upstash/ratelimit'
-import { Redis } from '@upstash/redis'
+import { type NextRequest, NextResponse } from 'next/server';
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
+import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/session';
 
 // Initialize Redis and Ratelimit if env vars are present
 const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
@@ -11,7 +11,7 @@ let ratelimit: Ratelimit | null = null;
 if (redisUrl && redisToken) {
   ratelimit = new Ratelimit({
     redis: new Redis({ url: redisUrl, token: redisToken }),
-    limiter: Ratelimit.slidingWindow(30, '10 s'), // 30 max requests per 10 seconds per IP
+    limiter: Ratelimit.slidingWindow(30, '10 s'),
     analytics: false,
   });
 }
@@ -31,7 +31,7 @@ export async function middleware(request: NextRequest) {
   const userAgent = request.headers.get('user-agent') || '';
   const isSearchBot = SEARCH_BOT_UA.test(userAgent);
 
-  // 1. Rate Limiting Check (fail-open with 1.5s timeout so middleware never hangs)
+  // 1. Rate Limiting Check (fail-open with 1.5s timeout)
   if (ratelimit && !isAdminRoute && !isPrefetch && !isSearchBot) {
     try {
       const forwardedFor = request.headers.get('x-forwarded-for');
@@ -76,48 +76,28 @@ export async function middleware(request: NextRequest) {
         );
       }
     } catch (err) {
-      // Fail open if Upstash Redis is paused/unreachable
       console.warn('[middleware] Ratelimit check skipped due to error:', err);
     }
   }
 
-  // 2. Update Supabase session only when needed (authenticated users or protected routes)
-  const hasSupabaseCookie = request.cookies.getAll().some((c) => c.name.startsWith('sb-'));
-  const needsAuthMiddleware =
-    hasSupabaseCookie ||
-    isAdminRoute ||
-    pathname.startsWith('/account') ||
-    pathname.startsWith('/checkout') ||
-    pathname.startsWith('/login');
-
-  const response = needsAuthMiddleware
-    ? await updateSession(request)
-    : NextResponse.next({ request });
-
-  // 3. Protect /account for unauthenticated visitors
+  // 2. Local Edge JWT verification for /account protection (0ms, zero external network calls!)
   const url = request.nextUrl.clone();
   if (url.pathname.startsWith('/account')) {
-    const hasSession = request.cookies
-      .getAll()
-      .some((c) => c.name.startsWith('sb-') && c.name.endsWith('-auth-token'));
-
-    if (!hasSession) {
+    const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+    const sessionUser = await verifySessionToken(token);
+    if (!sessionUser) {
       url.pathname = '/login';
-      return Response.redirect(url);
+      return NextResponse.redirect(url);
     }
   }
 
-  // Set x-pathname to be used by i18n
+  const response = NextResponse.next({ request });
   response.headers.set('x-pathname', url.pathname);
-
   return response;
 }
 
 export const config = {
   matcher: [
-    /*
-     * Exclude static assets, Next internals, sitemap, robots, RSS and public media files
-     */
     '/((?!_next/static|_next/image|favicon.ico|robots\\.txt|sitemap\\.xml|rss\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|mp3|woff2?)$).*)',
   ],
-}
+};
